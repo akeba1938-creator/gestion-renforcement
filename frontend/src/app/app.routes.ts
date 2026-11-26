@@ -79,6 +79,14 @@ export const routes: Routes = [
         pathMatch: 'full',
       },
       {
+        path: 'documents',
+        title: 'Documents & Convocations — École SaaS',
+        canActivate: [roleGuard],
+        data: { roles: ROUTE_ROLES.documents },
+        loadComponent: () =>
+          import('./features/documents/documents-page').then((m) => m.DocumentsPageComponent),
+      },
+      {
         path: 'import',
         title: 'Import Excel — École SaaS',
         canActivate: [roleGuard],

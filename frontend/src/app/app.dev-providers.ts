@@ -1,6 +1,8 @@
 import { Provider } from '@angular/core';
 import { ABSENCES_DEMO_FALLBACK } from './features/absences/data-access/absences-demo-fallback.token';
 import { AbsencesDevFallbackService } from './features/absences/data-access/absences-dev-fallback.service';
+import { DOCUMENTS_DEMO_FALLBACK } from './features/documents/data-access/documents-demo-fallback.token';
+import { DocumentsDevFallbackService } from './features/documents/data-access/documents-dev-fallback.service';
 import { FINANCES_DEMO_FALLBACK } from './features/finances/data-access/finances-demo-fallback.token';
 import { FinancesDevFallbackService } from './features/finances/data-access/finances-dev-fallback.service';
 import { GRADES_DEMO_FALLBACK } from './features/grades/data-access/grades-demo-fallback.token';
@@ -20,4 +22,5 @@ export const devProviders: readonly Provider[] = [
   { provide: ABSENCES_DEMO_FALLBACK, useExisting: AbsencesDevFallbackService },
   { provide: GRADES_DEMO_FALLBACK, useExisting: GradesDevFallbackService },
   { provide: IMPORT_DEMO_FALLBACK, useExisting: ImportDevFallbackService },
+  { provide: DOCUMENTS_DEMO_FALLBACK, useExisting: DocumentsDevFallbackService },
 ];

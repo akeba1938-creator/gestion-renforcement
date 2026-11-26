@@ -27,6 +27,7 @@ export const ROUTE_ROLES = {
   grades: ['PROMOTER', 'DIRECTOR', 'CENSOR'] as readonly UserRole[],
   attendance: ['PROMOTER', 'DIRECTOR', 'SECRETARY', 'CENSOR', 'TEACHER'] as readonly UserRole[],
   finance: ['SAAS_ADMIN', 'PROMOTER', 'DIRECTOR', 'SECRETARY', 'CASHIER'] as readonly UserRole[],
+  documents: ['PROMOTER', 'DIRECTOR', 'SECRETARY', 'CENSOR'] as readonly UserRole[],
   import: ['PROMOTER', 'DIRECTOR', 'SECRETARY', 'CASHIER', 'CENSOR'] as readonly UserRole[],
   settings: ['SAAS_ADMIN', 'PROMOTER', 'DIRECTOR'] as readonly UserRole[],
 } as const;

@@ -57,7 +57,7 @@ describe('AdminLayoutComponent', () => {
     expect(links).not.toContain('/settings');
   });
 
-  it('shows all 7 admin navigation entries for DIRECTOR and only permitted ones for SAAS_ADMIN and TEACHER', () => {
+  it('shows all 8 admin navigation entries for DIRECTOR and only permitted ones for SAAS_ADMIN and TEACHER', () => {
     setUserRole(authService, 'DIRECTOR');
     const fixture = TestBed.createComponent(AdminLayoutComponent);
     fixture.detectChanges();
@@ -72,6 +72,7 @@ describe('AdminLayoutComponent', () => {
       '/grades',
       '/absences',
       '/finances',
+      '/documents',
       '/import',
       '/settings',
     ]);

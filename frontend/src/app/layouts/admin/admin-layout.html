@@ -188,6 +188,9 @@
                   @case ('finance') {
                     <svg lucideWallet [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
                   }
+                  @case ('documents') {
+                    <svg lucideFileText [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+                  }
                 }
                 <span class="min-w-0 flex-1 truncate">{{ item.label }}</span>
                 @if (item.badge && !rla.isActive) {
