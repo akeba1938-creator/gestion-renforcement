@@ -51,13 +51,14 @@ describe('AdminLayoutComponent', () => {
       a.getAttribute('href')
     );
 
-    expect(links).toEqual(['/dashboard', '/students', '/finances', '/import']);
+    expect(links).toEqual(['/dashboard', '/students', '/finances']);
     expect(links).not.toContain('/grades');
     expect(links).not.toContain('/absences');
+    expect(links).not.toContain('/import');
     expect(links).not.toContain('/settings');
   });
 
-  it('shows all 7 admin navigation entries for DIRECTOR and only permitted ones for SAAS_ADMIN and TEACHER', () => {
+  it('shows all 7 admin navigation entries for DIRECTOR and only permitted ones for ADMIN_SAAS and TEACHER', () => {
     setUserRole(authService, 'DIRECTOR');
     const fixture = TestBed.createComponent(AdminLayoutComponent);
     fixture.detectChanges();
@@ -76,19 +77,19 @@ describe('AdminLayoutComponent', () => {
       '/settings',
     ]);
 
-    setUserRole(authService, 'SAAS_ADMIN');
+    setUserRole(authService, 'ADMIN_SAAS');
     fixture.detectChanges();
-    const saasAdminLinks = Array.from(el.querySelectorAll<HTMLAnchorElement>('aside nav a')).map(
+    const adminSaasLinks = Array.from(el.querySelectorAll<HTMLAnchorElement>('aside nav a')).map(
       (a) => a.getAttribute('href')
     );
-    expect(saasAdminLinks).toEqual(['/dashboard', '/finances', '/settings']);
+    expect(adminSaasLinks).toEqual(['/dashboard', '/finances', '/settings']);
 
     setUserRole(authService, 'TEACHER');
     fixture.detectChanges();
     const teacherLinks = Array.from(el.querySelectorAll<HTMLAnchorElement>('aside nav a')).map(
       (a) => a.getAttribute('href')
     );
-    expect(teacherLinks).toEqual(['/absences']);
+    expect(teacherLinks).toEqual(['/grades', '/absences', '/import']);
   });
 
   it('renders the contrasted navy sidebar with academic year selector 2026–2027 and user profile', () => {

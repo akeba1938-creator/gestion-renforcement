@@ -7,6 +7,7 @@ import {
   LucideClock,
   LucideFileCheck,
   LucideGraduationCap,
+  LucideMail,
   LucideTrendingUp,
   LucideUsers,
   LucideWallet,
@@ -32,7 +33,8 @@ export type StatCardIcon =
   | 'graduation'
   | 'award'
   | 'clipboard'
-  | 'file-check';
+  | 'file-check'
+  | 'mail';
 
 @Component({
   selector: 'app-stat-card',
@@ -45,6 +47,7 @@ export type StatCardIcon =
     LucideClock,
     LucideFileCheck,
     LucideGraduationCap,
+    LucideMail,
     LucideTrendingUp,
     LucideUsers,
     LucideWallet,
@@ -90,6 +93,9 @@ export type StatCardIcon =
               }
               @case ('file-check') {
                 <svg lucideFileCheck [strokeWidth]="1.75" class="h-4 w-4 shrink-0"></svg>
+              }
+              @case ('mail') {
+                <svg lucideMail [strokeWidth]="1.75" class="h-4 w-4 shrink-0"></svg>
               }
             }
           </span>

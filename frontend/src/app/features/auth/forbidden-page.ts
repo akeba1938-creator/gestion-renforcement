@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject } from
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
-import { ADMIN_ROLES } from '../../core/config/role-access.config';
+import { ADMIN_ROLES, PORTAL_ROLES } from '../../core/config/role-access.config';
 
 @Component({
   selector: 'app-forbidden-page',
@@ -39,8 +39,7 @@ export class ForbiddenPageComponent {
   private readonly destroyRef = inject(DestroyRef);
 
   /**
-   * Returns the home route for the authenticated user's role if an active space exists.
-   * Teacher / Parent / Student spaces are not yet wired, so null is returned for them.
+   * Returns the home route for the authenticated user's role.
    */
   protected readonly roleHomeRoute = computed<string | null>(() => {
     const role = this.authService.role();
@@ -49,6 +48,12 @@ export class ForbiddenPageComponent {
     }
     if (ADMIN_ROLES.includes(role)) {
       return '/dashboard';
+    }
+    if (role === 'TEACHER') {
+      return '/absences';
+    }
+    if (PORTAL_ROLES.includes(role)) {
+      return '/portal';
     }
     return null;
   });

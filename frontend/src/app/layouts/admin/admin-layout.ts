@@ -112,7 +112,7 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
 ];
 
 const ROLE_LABELS: Readonly<Record<UserRole, string>> = {
-  SAAS_ADMIN: 'Administrateur SaaS',
+  ADMIN_SAAS: 'Administrateur SaaS',
   PROMOTER: 'Promoteur',
   DIRECTOR: 'Directeur',
   SECRETARY: 'Secrétariat',

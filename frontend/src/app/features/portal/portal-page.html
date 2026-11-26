@@ -1,0 +1,1048 @@
+<div class="space-y-6">
+  <!-- Header -->
+  <div class="print:hidden">
+    <app-page-header [title]="pageTitle()" [subtitle]="pageSubtitle()">
+      <button
+        pageHeaderActions
+        type="button"
+        class="btn btn-outline btn-sm min-h-11 gap-1.5 rounded-lg sm:min-h-9"
+        [disabled]="loadingChildren() || loadingOverview()"
+        (click)="loadInitialData()"
+      >
+        <svg lucideRefreshCw [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+        <span>Actualiser</span>
+      </button>
+    </app-page-header>
+  </div>
+
+  <!-- Offline PWA banner (state 6) -->
+  @if (!networkStatus.isOnline()) {
+    <div
+      role="status"
+      aria-live="polite"
+      class="flex items-start gap-3 rounded-xl border border-warning/30 bg-warning/10 p-4 text-sm text-warning print:hidden"
+      data-testid="portal-offline-banner"
+    >
+      <svg lucideWifiOff [strokeWidth]="1.75" class="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true"></svg>
+      <div class="min-w-0">
+        <p class="font-semibold">Mode hors-ligne détecté</p>
+        <p class="mt-0.5 text-xs text-warning/90">
+          Les informations déjà chargées restent consultables. Les téléchargements et modifications de préférences nécessitent une connexion active.
+        </p>
+      </div>
+    </div>
+  }
+
+  <!-- Initial loading / error / empty child states -->
+  @if (loadingChildren()) {
+    <app-skeleton-loader variant="kpi" [count]="4" ariaLabel="Chargement du portail…" />
+    <app-skeleton-loader variant="card" [count]="2" ariaLabel="Chargement de la synthèse…" />
+  } @else if (childrenError(); as problem) {
+    <app-error-state [problem]="problem" [retrying]="loadingChildren()" (retry)="loadInitialData()" />
+  } @else if (children().length === 0) {
+    <app-empty-state
+      variant="empty"
+      icon="users"
+      title="Aucun élève rattaché à votre compte"
+      description="Aucun dossier d’élève actif n’est encore associé à votre profil. Contactez le secrétariat de votre établissement."
+    />
+  } @else {
+    <!-- Multi-child switcher (only displayed when parent has multiple enrolled children) -->
+    @if (children().length > 1) {
+      <section
+        aria-label="Sélection de l'enfant suivi"
+        class="rounded-xl border border-base-300/80 bg-base-100 p-3 shadow-xs sm:p-4 print:hidden"
+        data-testid="child-selector"
+      >
+        <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <div class="flex items-center gap-2 text-xs font-semibold tracking-wider text-base-content/60 uppercase">
+            <svg lucideUser [strokeWidth]="1.75" class="h-4 w-4 shrink-0 text-primary" aria-hidden="true"></svg>
+            <span>Enfant suivi</span>
+          </div>
+
+          <div class="flex flex-wrap gap-2" role="group" aria-label="Changer d'enfant">
+            @for (child of children(); track child.id) {
+              <button
+                type="button"
+                class="flex min-h-11 items-center gap-2.5 rounded-lg border px-3 py-1.5 text-left text-sm transition-colors duration-150 ease-out motion-reduce:transition-none sm:min-h-10"
+                [class.border-primary]="selectedChild()?.id === child.id"
+                [class.bg-primary/10]="selectedChild()?.id === child.id"
+                [class.text-primary]="selectedChild()?.id === child.id"
+                [class.font-semibold]="selectedChild()?.id === child.id"
+                [class.border-base-300]="selectedChild()?.id !== child.id"
+                [class.bg-base-100]="selectedChild()?.id !== child.id"
+                [class.text-base-content]="selectedChild()?.id !== child.id"
+                [class.hover:bg-base-200/70]="selectedChild()?.id !== child.id"
+                [attr.aria-pressed]="selectedChild()?.id === child.id"
+                (click)="selectChild(child.id)"
+              >
+                <span
+                  class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/15 font-display text-xs font-bold text-primary"
+                  aria-hidden="true"
+                >
+                  {{ child.initials }}
+                </span>
+                <span class="min-w-0">
+                  <span class="block truncate text-sm leading-tight">{{ child.fullName }}</span>
+                  <span class="block text-xs font-normal text-base-content/60">{{ child.classRoomName }}</span>
+                </span>
+              </button>
+            }
+          </div>
+        </div>
+      </section>
+    }
+
+    <!-- 4 KPI Cards (StatCardComponent, neutral ink) -->
+    @if (loadingOverview()) {
+      <app-skeleton-loader variant="kpi" [count]="4" ariaLabel="Chargement des indicateurs…" />
+    } @else {
+      <section aria-label="Indicateurs clés" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 print:hidden">
+        <app-stat-card
+          label="Moyenne générale"
+          [value]="kpiAverageValue()"
+          icon="graduation"
+          tone="primary"
+          [trend]="kpiAverageTrend()"
+          trendTone="info"
+          [description]="kpiAverageDescription()"
+        />
+        <app-stat-card
+          label="Taux de présence"
+          [value]="kpiAttendanceValue()"
+          icon="attendance"
+          tone="secondary"
+          [trend]="kpiAttendanceTrend()"
+          [trendTone]="kpiAttendanceTrendTone()"
+          [description]="kpiAttendanceDescription()"
+        />
+        <app-stat-card
+          label="Solde scolarité (FCFA)"
+          [value]="kpiBalanceValue()"
+          icon="wallet"
+          [tone]="kpiBalanceTone()"
+          [trend]="kpiBalanceTrend()"
+          [trendTone]="kpiBalanceTrendTone()"
+          [description]="kpiBalanceDescription()"
+        />
+        <app-stat-card
+          label="Messages non lus"
+          [value]="kpiUnreadValue()"
+          icon="mail"
+          tone="info"
+          [trend]="kpiUnreadTrend()"
+          [trendTone]="kpiUnreadTrendTone()"
+          description="Messagerie établissement"
+        />
+      </section>
+    }
+
+    <!-- URL-synced Tabs (?tab=overview|documents|inbox|preferences) -->
+    <div
+      role="tablist"
+      aria-label="Sections du portail"
+      class="flex flex-wrap gap-2 rounded-xl border border-base-300/80 bg-base-100 p-1.5 shadow-xs print:hidden"
+    >
+      <button
+        id="tab-overview"
+        type="button"
+        role="tab"
+        aria-controls="panel-overview"
+        [attr.aria-selected]="activeTab() === 'overview'"
+        class="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors duration-150 ease-out motion-reduce:transition-none sm:min-h-10 sm:flex-initial"
+        [class.bg-primary/10]="activeTab() === 'overview'"
+        [class.text-primary]="activeTab() === 'overview'"
+        [class.border]="activeTab() === 'overview'"
+        [class.border-primary/20]="activeTab() === 'overview'"
+        [class.text-base-content/75]="activeTab() !== 'overview'"
+        [class.hover:bg-base-200/70]="activeTab() !== 'overview'"
+        (click)="selectTab('overview')"
+      >
+        <svg lucideBookOpen [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+        <span>Synthèse</span>
+      </button>
+
+      <button
+        id="tab-documents"
+        type="button"
+        role="tab"
+        aria-controls="panel-documents"
+        [attr.aria-selected]="activeTab() === 'documents'"
+        class="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors duration-150 ease-out motion-reduce:transition-none sm:min-h-10 sm:flex-initial"
+        [class.bg-primary/10]="activeTab() === 'documents'"
+        [class.text-primary]="activeTab() === 'documents'"
+        [class.border]="activeTab() === 'documents'"
+        [class.border-primary/20]="activeTab() === 'documents'"
+        [class.text-base-content/75]="activeTab() !== 'documents'"
+        [class.hover:bg-base-200/70]="activeTab() !== 'documents'"
+        (click)="selectTab('documents')"
+      >
+        <svg lucideFileText [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+        <span>Documents &amp; Convocations</span>
+        @if (documents().length > 0) {
+          <span class="rounded-lg border border-base-300/80 bg-base-200/80 px-1.5 py-0.5 text-xs tabular-nums text-base-content/75">
+            {{ documents().length }}
+          </span>
+        }
+      </button>
+
+      <button
+        id="tab-inbox"
+        type="button"
+        role="tab"
+        aria-controls="panel-inbox"
+        [attr.aria-selected]="activeTab() === 'inbox'"
+        class="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors duration-150 ease-out motion-reduce:transition-none sm:min-h-10 sm:flex-initial"
+        [class.bg-primary/10]="activeTab() === 'inbox'"
+        [class.text-primary]="activeTab() === 'inbox'"
+        [class.border]="activeTab() === 'inbox'"
+        [class.border-primary/20]="activeTab() === 'inbox'"
+        [class.text-base-content/75]="activeTab() !== 'inbox'"
+        [class.hover:bg-base-200/70]="activeTab() !== 'inbox'"
+        (click)="selectTab('inbox')"
+      >
+        <svg lucideInbox [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+        <span>Messagerie</span>
+        @if (unreadCount() > 0) {
+          <span class="rounded-lg border border-primary/20 bg-primary/10 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-primary">
+            {{ unreadCount() }}
+          </span>
+        }
+      </button>
+
+      <button
+        id="tab-preferences"
+        type="button"
+        role="tab"
+        aria-controls="panel-preferences"
+        [attr.aria-selected]="activeTab() === 'preferences'"
+        class="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors duration-150 ease-out motion-reduce:transition-none sm:min-h-10 sm:flex-initial"
+        [class.bg-primary/10]="activeTab() === 'preferences'"
+        [class.text-primary]="activeTab() === 'preferences'"
+        [class.border]="activeTab() === 'preferences'"
+        [class.border-primary/20]="activeTab() === 'preferences'"
+        [class.text-base-content/75]="activeTab() !== 'preferences'"
+        [class.hover:bg-base-200/70]="activeTab() !== 'preferences'"
+        (click)="selectTab('preferences')"
+      >
+        <svg lucideSlidersHorizontal [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+        <span>Préférences</span>
+      </button>
+    </div>
+
+    <!-- ====================================================================
+         TAB 1: OVERVIEW (Synthèse)
+         ==================================================================== -->
+    @if (activeTab() === 'overview') {
+      <div
+        id="panel-overview"
+        role="tabpanel"
+        aria-labelledby="tab-overview"
+        class="space-y-6"
+      >
+        @if (loadingOverview()) {
+          <app-skeleton-loader variant="card" [count]="2" ariaLabel="Chargement de la synthèse élève…" />
+        } @else if (overviewError(); as problem) {
+          <app-error-state
+            [problem]="problem"
+            [retrying]="loadingOverview()"
+            (retry)="loadOverviewForStudent()"
+          />
+        } @else if (overview(); as data) {
+          <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <!-- Left column: Academic + Attendance -->
+            <div class="space-y-6 lg:col-span-7 print:hidden">
+              <!-- Academic summary -->
+              <section class="rounded-xl border border-base-300/80 bg-base-100 p-4 shadow-xs sm:p-6">
+                <div class="flex flex-wrap items-start justify-between gap-3 border-b border-base-300/80 pb-4">
+                  <div class="flex items-center gap-2.5">
+                    <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary" aria-hidden="true">
+                      <svg lucideGraduationCap [strokeWidth]="1.75" class="h-4 w-4 shrink-0"></svg>
+                    </span>
+                    <div>
+                      <h2 class="font-display text-base font-semibold tracking-tight text-base-content">
+                        Résumé académique
+                      </h2>
+                      <p class="text-xs text-base-content/60">{{ data.periodLabel }}</p>
+                    </div>
+                  </div>
+                  @if (latestGradeSummary()?.mention; as mention) {
+                    <app-status-badge [label]="mention" tone="success" />
+                  }
+                </div>
+
+                @if (latestGradeSummary(); as summary) {
+                  @if (summary.homeroomAppreciation || summary.councilDecision) {
+                    <div class="mt-4 rounded-lg border border-base-300/80 bg-base-200/50 p-3.5 text-sm">
+                      @if (summary.councilDecision) {
+                        <p class="font-semibold text-base-content">{{ summary.councilDecision }}</p>
+                      }
+                      @if (summary.homeroomAppreciation) {
+                        <p class="mt-1 text-base-content/75">{{ summary.homeroomAppreciation }}</p>
+                      }
+                    </div>
+                  }
+
+                  @if (summary.subjects.length > 0) {
+                    <!-- Desktop subjects table -->
+                    <div class="mt-4 hidden md:block">
+                      <table class="table w-full table-fixed text-sm" data-testid="portal-subjects-table">
+                        <thead>
+                          <tr class="border-b border-base-300/80 text-xs font-semibold tracking-wider text-base-content/50 uppercase">
+                            <th class="px-2.5 py-2.5 text-left">Matière</th>
+                            <th class="w-14 px-2 py-2.5 text-right whitespace-nowrap">Coeff.</th>
+                            <th class="w-24 px-2 py-2.5 text-right whitespace-nowrap">Moyenne</th>
+                            <th class="w-24 px-2 py-2.5 text-right whitespace-nowrap">Classe</th>
+                            <th class="w-14 px-2 py-2.5 text-right whitespace-nowrap">Rang</th>
+                          </tr>
+                        </thead>
+                        <tbody class="divide-y divide-base-300/60">
+                          @for (sub of summary.subjects; track sub.subjectId) {
+                            <tr class="transition-colors duration-150 ease-out hover:bg-base-200/50 motion-reduce:transition-none">
+                              <td class="min-w-0 px-2.5 py-2.5">
+                                <p class="truncate font-medium text-base-content" [title]="sub.subjectName">
+                                  {{ sub.subjectName }}
+                                </p>
+                                @if (sub.teacherAppreciation) {
+                                  <p class="truncate text-xs text-base-content/60" [title]="sub.teacherAppreciation">
+                                    {{ sub.teacherAppreciation }}
+                                  </p>
+                                }
+                              </td>
+                              <td class="px-2 py-2.5 text-right tabular-nums whitespace-nowrap text-base-content/75">
+                                {{ sub.coefficient }}
+                              </td>
+                              <td class="px-2 py-2.5 text-right font-semibold tabular-nums whitespace-nowrap text-base-content">
+                                {{ formatScore(sub.averageScore, summary.gradingScale || 20) }}
+                              </td>
+                              <td class="px-2 py-2.5 text-right tabular-nums whitespace-nowrap text-base-content/65">
+                                {{ formatScore(sub.classSubjectAverage, summary.gradingScale || 20) }}
+                              </td>
+                              <td class="px-2 py-2.5 text-right tabular-nums whitespace-nowrap text-base-content/75">
+                                {{ sub.rankInSubject ? sub.rankInSubject + 'e' : '—' }}
+                              </td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <!-- Mobile subjects cards -->
+                    <ul class="mt-4 space-y-2.5 md:hidden">
+                      @for (sub of summary.subjects; track sub.subjectId) {
+                        <li class="rounded-lg border border-base-300/80 bg-base-200/40 p-3">
+                          <div class="flex items-start justify-between gap-2">
+                            <p class="font-medium text-base-content">{{ sub.subjectName }}</p>
+                            <span class="font-display text-sm font-bold tabular-nums whitespace-nowrap text-base-content">
+                              {{ formatScore(sub.averageScore, summary.gradingScale || 20) }}
+                            </span>
+                          </div>
+                          <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-base-content/65 tabular-nums">
+                            <span>Coeff. {{ sub.coefficient }}</span>
+                            <span>Moy. classe : {{ formatScore(sub.classSubjectAverage, summary.gradingScale || 20) }}</span>
+                            @if (sub.rankInSubject) {
+                              <span>Rang {{ sub.rankInSubject }}e</span>
+                            }
+                          </div>
+                        </li>
+                      }
+                    </ul>
+                  }
+                } @else {
+                  <div class="mt-4">
+                    <app-empty-state
+                      variant="empty"
+                      icon="file"
+                      title="Aucun bulletin publié"
+                      description="Les moyennes détaillées apparaîtront dès publication du trimestre."
+                    />
+                  </div>
+                }
+              </section>
+
+              <!-- Recent Absences & Tardies -->
+              <section class="rounded-xl border border-base-300/80 bg-base-100 p-4 shadow-xs sm:p-6">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-base-300/80 pb-4">
+                  <div class="flex items-center gap-2.5">
+                    <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-secondary/20 bg-secondary/10 text-secondary" aria-hidden="true">
+                      <svg lucideCalendarCheck [strokeWidth]="1.75" class="h-4 w-4 shrink-0"></svg>
+                    </span>
+                    <div>
+                      <h2 class="font-display text-base font-semibold tracking-tight text-base-content">
+                        Dernières absences &amp; retards
+                      </h2>
+                      <p class="text-xs text-base-content/60">Suivi récent de l’assiduité</p>
+                    </div>
+                  </div>
+                </div>
+
+                @if (data.recentAttendance.length === 0) {
+                  <div class="mt-4 rounded-lg border border-base-300/80 bg-base-200/40 p-4 text-center text-sm text-base-content/75">
+                    Aucune absence ni retard récent enregistré pour cet élève.
+                  </div>
+                } @else {
+                  <ul class="mt-4 space-y-3">
+                    @for (evt of data.recentAttendance; track evt.id) {
+                      <li class="rounded-lg border border-base-300/80 bg-base-200/40 p-3.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                          <div class="flex flex-wrap items-center gap-2">
+                            <app-status-badge
+                              [label]="attendanceEventMeta(evt.status).label"
+                              [tone]="attendanceEventMeta(evt.status).tone"
+                            />
+                            <span class="text-sm font-medium text-base-content">
+                              {{ evt.subjectName }}
+                            </span>
+                            @if (evt.lateMinutes) {
+                              <span class="text-xs font-medium tabular-nums text-base-content/65">
+                                (+{{ evt.lateMinutes }} min)
+                              </span>
+                            }
+                          </div>
+                          <span class="text-xs text-base-content/60 tabular-nums">
+                            {{ evt.occurredAtIso | dakarDate: 'date' }} · {{ evt.slotLabel }}
+                          </span>
+                        </div>
+                        <p class="mt-1.5 text-xs text-base-content/75">{{ evt.detail }}</p>
+                      </li>
+                    }
+                  </ul>
+                }
+              </section>
+            </div>
+
+            <!-- Right column: Financial situation + Digital Student Card -->
+            <div class="space-y-6 lg:col-span-5">
+              <!-- Financial situation FCFA -->
+              <section class="rounded-xl border border-base-300/80 bg-base-100 p-4 shadow-xs sm:p-6 print:hidden">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-base-300/80 pb-4">
+                  <div class="flex items-center gap-2.5">
+                    <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-base-300/80 bg-base-200/80 text-base-content/75" aria-hidden="true">
+                      <svg lucideWallet [strokeWidth]="1.75" class="h-4 w-4 shrink-0"></svg>
+                    </span>
+                    <div>
+                      <h2 class="font-display text-base font-semibold tracking-tight text-base-content">
+                        Situation financière
+                      </h2>
+                      <p class="text-xs text-base-content/60">Frais de scolarité (FCFA)</p>
+                    </div>
+                  </div>
+                  @if (data.report.financialSummary; as fin) {
+                    <app-status-badge
+                      [label]="fin.totalBalanceXof <= 0 ? 'Soldé' : 'Solde en cours'"
+                      [tone]="fin.totalBalanceXof <= 0 ? 'success' : 'warning'"
+                    />
+                  }
+                </div>
+
+                @if (data.report.financialSummary; as fin) {
+                  <dl class="mt-4 space-y-2.5 text-sm">
+                    <div class="flex items-center justify-between gap-3">
+                      <dt class="text-base-content/70">Total annuel net</dt>
+                      <dd class="text-right font-medium tabular-nums whitespace-nowrap text-base-content">
+                        {{ fin.totalNetXof | fcfa }}
+                      </dd>
+                    </div>
+                    @if (fin.totalDiscountXof > 0) {
+                      <div class="flex items-center justify-between gap-3">
+                        <dt class="text-base-content/70">Remise / bourse accordée</dt>
+                        <dd class="text-right font-medium tabular-nums whitespace-nowrap text-base-content/75">
+                          − {{ fin.totalDiscountXof | fcfa }}
+                        </dd>
+                      </div>
+                    }
+                    <div class="flex items-center justify-between gap-3">
+                      <dt class="text-base-content/70">Montant déjà réglé</dt>
+                      <dd class="text-right font-medium tabular-nums whitespace-nowrap text-base-content">
+                        {{ fin.totalPaidXof | fcfa }}
+                      </dd>
+                    </div>
+                    <div class="flex items-center justify-between gap-3 border-t border-base-300/80 pt-2.5">
+                      <dt class="font-semibold text-base-content">Reste à payer</dt>
+                      <dd class="text-right font-display text-base font-bold tabular-nums whitespace-nowrap text-base-content">
+                        {{ fin.totalBalanceXof | fcfa }}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <div class="mt-4 space-y-1.5">
+                    <div class="flex items-center justify-between text-xs text-base-content/65 tabular-nums">
+                      <span>Avancement du règlement</span>
+                      <span class="font-semibold text-base-content">{{ paymentProgressPercent() }} %</span>
+                    </div>
+                    <div
+                      class="h-2 w-full overflow-hidden rounded-full bg-base-200"
+                      role="progressbar"
+                      aria-label="Avancement du règlement de la scolarité"
+                      [attr.aria-valuenow]="paymentProgressPercent()"
+                      aria-valuemin="0"
+                      aria-valuemax="100"
+                    >
+                      <div
+                        class="h-full rounded-full bg-primary transition-all duration-200 ease-out motion-reduce:transition-none"
+                        [style.width.%]="paymentProgressPercent()"
+                      ></div>
+                    </div>
+                  </div>
+                } @else {
+                  <p class="mt-4 text-sm text-base-content/70">
+                    Aucune facture enregistrée pour cette année scolaire.
+                  </p>
+                }
+              </section>
+
+              <!-- Digital Student ID Card -->
+              <section class="space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2 print:hidden">
+                  <div class="flex items-center gap-2">
+                    <svg lucideIdCard [strokeWidth]="1.75" class="h-4 w-4 shrink-0 text-primary" aria-hidden="true"></svg>
+                    <h2 class="font-display text-base font-semibold tracking-tight text-base-content">
+                      Carte d’élève numérique
+                    </h2>
+                  </div>
+
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      class="btn btn-outline btn-sm min-h-11 gap-1.5 rounded-lg sm:min-h-8"
+                      (click)="openCardDrawer()"
+                    >
+                      <svg lucideEye [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+                      <span>Agrandir</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-primary btn-sm min-h-11 gap-1.5 rounded-lg sm:min-h-8"
+                      (click)="printStudentCard()"
+                    >
+                      <svg lucidePrinter [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+                      <span>Imprimer</span>
+                    </button>
+                  </div>
+                </div>
+
+                <app-student-card [overview]="data" />
+              </section>
+            </div>
+          </div>
+        }
+      </div>
+    }
+
+    <!-- ====================================================================
+         TAB 2: DOCUMENTS & CONVOCATIONS
+         ==================================================================== -->
+    @if (activeTab() === 'documents') {
+      <div
+        id="panel-documents"
+        role="tabpanel"
+        aria-labelledby="tab-documents"
+        class="space-y-4 print:hidden"
+      >
+        <!-- Filters -->
+        <div class="rounded-xl border border-base-300/80 bg-base-100 p-4 shadow-xs">
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-12">
+            <div class="sm:col-span-7">
+              <label
+                for="portal-doc-search"
+                class="mb-1.5 block text-xs font-medium text-base-content/70"
+              >
+                Rechercher un document
+              </label>
+              <div class="relative">
+                <svg
+                  lucideSearch
+                  [strokeWidth]="1.75"
+                  class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-base-content/50"
+                  aria-hidden="true"
+                ></svg>
+                <input
+                  id="portal-doc-search"
+                  type="search"
+                  class="input input-bordered input-sm min-h-11 w-full rounded-lg bg-base-100 pl-9 sm:min-h-9"
+                  placeholder="Titre ou référence (ex. CERT-2026)…"
+                  [value]="documentSearch()"
+                  (input)="onDocumentSearchInput($event)"
+                />
+              </div>
+            </div>
+
+            <div class="sm:col-span-5">
+              <label
+                for="portal-doc-type"
+                class="mb-1.5 block text-xs font-medium text-base-content/70"
+              >
+                Type de document
+              </label>
+              <select
+                id="portal-doc-type"
+                class="select select-bordered select-sm min-h-11 w-full rounded-lg bg-base-100 sm:min-h-9"
+                [value]="documentTypeFilter()"
+                (change)="onDocumentTypeChange($event)"
+              >
+                @for (opt of documentTypeOptions; track opt.value) {
+                  <option [value]="opt.value">{{ opt.label }}</option>
+                }
+              </select>
+            </div>
+          </div>
+        </div>
+
+        @if (loadingDocuments()) {
+          <app-skeleton-loader variant="table" [count]="4" [columns]="5" ariaLabel="Chargement des documents…" />
+        } @else if (documentsError(); as problem) {
+          <app-error-state
+            [problem]="problem"
+            [retrying]="loadingDocuments()"
+            (retry)="loadDocuments()"
+          />
+        } @else if (documents().length === 0) {
+          @if (hasActiveDocumentFilters()) {
+            <app-empty-state
+              variant="filtered"
+              title="Aucun document correspondant"
+              description="Aucun certificat, bulletin ou convocation ne correspond à votre recherche."
+              actionLabel="Réinitialiser les filtres"
+              (action)="resetDocumentFilters()"
+            />
+          } @else {
+            <app-empty-state
+              variant="empty"
+              icon="file"
+              title="Aucun document disponible"
+              description="Les certificats de scolarité, bulletins officiels et convocations émis par l’établissement apparaîtront ici."
+            />
+          }
+        } @else {
+          <!-- Desktop table -->
+          <div class="hidden overflow-hidden rounded-xl border border-base-300/80 bg-base-100 shadow-xs md:block">
+            <div class="overflow-x-auto">
+              <table class="table w-full text-sm" data-testid="portal-documents-table">
+                <thead>
+                  <tr class="border-b border-base-300/80 bg-base-200/40 text-xs font-semibold tracking-wider text-base-content/50 uppercase">
+                    <th class="px-3 py-3 text-left">Document</th>
+                    <th class="px-3 py-3 text-left whitespace-nowrap">Type</th>
+                    <th class="px-3 py-3 text-left whitespace-nowrap">Émis le</th>
+                    <th class="px-3 py-3 text-left whitespace-nowrap">Validité</th>
+                    <th class="px-3 py-3 text-right whitespace-nowrap">Action</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-base-300/60">
+                  @for (doc of documents(); track doc.id) {
+                    <tr class="transition-colors duration-150 ease-out hover:bg-base-200/50 motion-reduce:transition-none">
+                      <td class="max-w-xs px-3 py-3">
+                        <p class="truncate font-medium text-base-content" [title]="doc.title">
+                          {{ doc.title }}
+                        </p>
+                        <p class="mt-0.5 font-mono text-xs text-base-content/60 tabular-nums">
+                          {{ doc.documentNumber }} · {{ formatFileSize(doc.fileSizeBytes) }}
+                        </p>
+                      </td>
+                      <td class="px-3 py-3 whitespace-nowrap">
+                        <app-status-badge
+                          [label]="documentTypeLabel(doc.documentType)"
+                          [tone]="documentTypeTone(doc.documentType)"
+                        />
+                      </td>
+                      <td class="px-3 py-3 tabular-nums whitespace-nowrap text-base-content/75">
+                        {{ doc.issuedAt | dakarDate: 'date' }}
+                      </td>
+                      <td class="px-3 py-3 whitespace-nowrap">
+                        <app-status-badge
+                          [label]="documentValidityMeta(doc).label"
+                          [tone]="documentValidityMeta(doc).tone"
+                        />
+                      </td>
+                      <td class="px-3 py-3 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          class="btn btn-outline btn-sm gap-1.5 rounded-lg whitespace-nowrap"
+                          [disabled]="downloadingDocumentId() === doc.id || !networkStatus.isOnline()"
+                          [attr.aria-busy]="downloadingDocumentId() === doc.id"
+                          (click)="downloadDocument(doc)"
+                        >
+                          @if (downloadingDocumentId() === doc.id) {
+                            <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+                          } @else {
+                            <svg lucideDownload [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+                          }
+                          <span>Télécharger</span>
+                        </button>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Mobile stacked cards -->
+          <ul class="space-y-3 md:hidden" data-testid="portal-documents-cards">
+            @for (doc of documents(); track doc.id) {
+              <li class="rounded-xl border border-base-300/80 bg-base-100 p-4 shadow-xs">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <app-status-badge
+                    [label]="documentTypeLabel(doc.documentType)"
+                    [tone]="documentTypeTone(doc.documentType)"
+                  />
+                  <app-status-badge
+                    [label]="documentValidityMeta(doc).label"
+                    [tone]="documentValidityMeta(doc).tone"
+                  />
+                </div>
+                <h3 class="mt-2.5 font-display text-sm font-semibold text-base-content">
+                  {{ doc.title }}
+                </h3>
+                <p class="mt-1 font-mono text-xs text-base-content/60 tabular-nums">
+                  {{ doc.documentNumber }} · {{ doc.issuedAt | dakarDate: 'date' }} · {{ formatFileSize(doc.fileSizeBytes) }}
+                </p>
+                <div class="mt-3">
+                  <button
+                    type="button"
+                    class="btn btn-outline btn-sm min-h-11 w-full gap-1.5 rounded-lg"
+                    [disabled]="downloadingDocumentId() === doc.id || !networkStatus.isOnline()"
+                    [attr.aria-busy]="downloadingDocumentId() === doc.id"
+                    (click)="downloadDocument(doc)"
+                  >
+                    @if (downloadingDocumentId() === doc.id) {
+                      <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+                    } @else {
+                      <svg lucideDownload [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+                    }
+                    <span>Télécharger le document</span>
+                  </button>
+                </div>
+              </li>
+            }
+          </ul>
+        }
+      </div>
+    }
+
+    <!-- ====================================================================
+         TAB 3: MESSAGERIE / NOTIFICATIONS (INBOX)
+         ==================================================================== -->
+    @if (activeTab() === 'inbox') {
+      <div
+        id="panel-inbox"
+        role="tabpanel"
+        aria-labelledby="tab-inbox"
+        class="print:hidden"
+      >
+        <app-inbox-panel (unreadCountChange)="onUnreadCountChange($event)" />
+      </div>
+    }
+
+    <!-- ====================================================================
+         TAB 4: PREFERENCES
+         ==================================================================== -->
+    @if (activeTab() === 'preferences') {
+      <div
+        id="panel-preferences"
+        role="tabpanel"
+        aria-labelledby="tab-preferences"
+        class="space-y-6 print:hidden"
+      >
+        <!-- Appearance / Theme card -->
+        <section class="rounded-xl border border-base-300/80 bg-base-100 p-4 shadow-xs sm:p-6">
+          <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 class="font-display text-base font-semibold tracking-tight text-base-content">
+                Apparence de l’interface
+              </h2>
+              <p class="mt-0.5 text-sm text-base-content/70">
+                Choisissez le thème clair ou sombre pour votre confort de lecture.
+              </p>
+            </div>
+
+            <div class="flex flex-wrap gap-2" role="group" aria-label="Choisir le thème">
+              <button
+                type="button"
+                class="inline-flex min-h-11 items-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-medium transition-colors duration-150 ease-out motion-reduce:transition-none sm:min-h-9"
+                [class.border-primary]="!themeService.isDark()"
+                [class.bg-primary/10]="!themeService.isDark()"
+                [class.text-primary]="!themeService.isDark()"
+                [class.font-semibold]="!themeService.isDark()"
+                [class.border-base-300]="themeService.isDark()"
+                [class.bg-base-100]="themeService.isDark()"
+                [class.text-base-content/75]="themeService.isDark()"
+                [class.hover:bg-base-200/70]="themeService.isDark()"
+                [attr.aria-pressed]="!themeService.isDark()"
+                (click)="themeService.setTheme('light')"
+              >
+                <svg lucideSun [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+                <span>Mode clair</span>
+              </button>
+              <button
+                type="button"
+                class="inline-flex min-h-11 items-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-medium transition-colors duration-150 ease-out motion-reduce:transition-none sm:min-h-9"
+                [class.border-primary]="themeService.isDark()"
+                [class.bg-primary/10]="themeService.isDark()"
+                [class.text-primary]="themeService.isDark()"
+                [class.font-semibold]="themeService.isDark()"
+                [class.border-base-300]="!themeService.isDark()"
+                [class.bg-base-100]="!themeService.isDark()"
+                [class.text-base-content/75]="!themeService.isDark()"
+                [class.hover:bg-base-200/70]="!themeService.isDark()"
+                [attr.aria-pressed]="themeService.isDark()"
+                (click)="themeService.setTheme('dark')"
+              >
+                <svg lucideMoon [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+                <span>Mode sombre</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Communication preferences (/communication/preferences/me) -->
+        <section class="rounded-xl border border-base-300/80 bg-base-100 p-4 shadow-xs sm:p-6">
+          <div class="flex items-center gap-2.5 border-b border-base-300/80 pb-4">
+            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary" aria-hidden="true">
+              <svg lucideBell [strokeWidth]="1.75" class="h-4 w-4 shrink-0"></svg>
+            </span>
+            <div>
+              <h2 class="font-display text-base font-semibold tracking-tight text-base-content">
+                Préférences de communication
+              </h2>
+              <p class="text-xs text-base-content/60">
+                Gérez vos canaux de réception pour les alertes d’absence, bulletins et reçus.
+              </p>
+            </div>
+          </div>
+
+          @if (loadingPreferences()) {
+            <div class="mt-4">
+              <app-skeleton-loader variant="card" [count]="1" ariaLabel="Chargement des préférences…" />
+            </div>
+          } @else if (preferencesError(); as problem) {
+            <div class="mt-4">
+              <app-error-state
+                [problem]="problem"
+                [retrying]="loadingPreferences()"
+                (retry)="loadPreferences()"
+              />
+            </div>
+          } @else {
+            @if (preferencesSaveError(); as saveProblem) {
+              <div class="mt-4">
+                <app-error-state [problem]="saveProblem" [retryable]="false" />
+              </div>
+            }
+
+            <form
+              [formGroup]="preferencesForm"
+              (ngSubmit)="savePreferences()"
+              class="mt-5 space-y-6"
+              novalidate
+            >
+              <!-- Channels toggles -->
+              <fieldset class="space-y-3">
+                <legend class="text-xs font-semibold tracking-wider text-base-content/60 uppercase">
+                  Canaux autorisés
+                </legend>
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label
+                    for="pref-inapp"
+                    class="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg border border-base-300/80 bg-base-200/40 px-3.5 py-2.5"
+                  >
+                    <span class="text-sm font-medium text-base-content">Notifications In-App</span>
+                    <input
+                      id="pref-inapp"
+                      type="checkbox"
+                      class="toggle toggle-primary toggle-sm"
+                      formControlName="inAppEnabled"
+                    />
+                  </label>
+
+                  <label
+                    for="pref-sms"
+                    class="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg border border-base-300/80 bg-base-200/40 px-3.5 py-2.5"
+                  >
+                    <span class="text-sm font-medium text-base-content">Alertes SMS</span>
+                    <input
+                      id="pref-sms"
+                      type="checkbox"
+                      class="toggle toggle-primary toggle-sm"
+                      formControlName="smsEnabled"
+                    />
+                  </label>
+
+                  <label
+                    for="pref-whatsapp"
+                    class="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg border border-base-300/80 bg-base-200/40 px-3.5 py-2.5"
+                  >
+                    <span class="text-sm font-medium text-base-content">Messages WhatsApp</span>
+                    <input
+                      id="pref-whatsapp"
+                      type="checkbox"
+                      class="toggle toggle-primary toggle-sm"
+                      formControlName="whatsappEnabled"
+                    />
+                  </label>
+
+                  <label
+                    for="pref-email"
+                    class="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg border border-base-300/80 bg-base-200/40 px-3.5 py-2.5"
+                  >
+                    <span class="text-sm font-medium text-base-content">Notifications par e-mail</span>
+                    <input
+                      id="pref-email"
+                      type="checkbox"
+                      class="toggle toggle-primary toggle-sm"
+                      formControlName="emailEnabled"
+                    />
+                  </label>
+                </div>
+
+                <label
+                  for="pref-marketing"
+                  class="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg border border-base-300/80 bg-base-200/40 px-3.5 py-2.5"
+                >
+                  <div>
+                    <span class="block text-sm font-medium text-base-content">
+                      Actualités &amp; événements de l’établissement
+                    </span>
+                    <span class="block text-xs text-base-content/60">
+                      Recevoir les informations facultatives (kermesses, sorties, clubs).
+                    </span>
+                  </div>
+                  <input
+                    id="pref-marketing"
+                    type="checkbox"
+                    class="toggle toggle-primary toggle-sm shrink-0"
+                    formControlName="marketingOptIn"
+                  />
+                </label>
+              </fieldset>
+
+              <!-- Preferred channel, language & quiet hours -->
+              <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    for="pref-preferred-channel"
+                    class="mb-1.5 block text-sm font-medium text-base-content"
+                  >
+                    Canal prioritaire
+                  </label>
+                  <select
+                    id="pref-preferred-channel"
+                    class="select select-bordered min-h-11 w-full rounded-lg bg-base-100"
+                    formControlName="preferredChannel"
+                  >
+                    @for (channel of preferredChannels; track channel) {
+                      <option [value]="channel">{{ channelLabel(channel) }}</option>
+                    }
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    for="pref-language"
+                    class="mb-1.5 block text-sm font-medium text-base-content"
+                  >
+                    Langue des notifications
+                  </label>
+                  <select
+                    id="pref-language"
+                    class="select select-bordered min-h-11 w-full rounded-lg bg-base-100"
+                    formControlName="preferredLanguage"
+                  >
+                    @for (lang of languageOptions; track lang.code) {
+                      <option [value]="lang.code">{{ lang.label }}</option>
+                    }
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    for="pref-quiet-start"
+                    class="mb-1.5 block text-sm font-medium text-base-content"
+                  >
+                    Heures calmes — début (Dakar)
+                  </label>
+                  <input
+                    id="pref-quiet-start"
+                    type="time"
+                    class="input input-bordered min-h-11 w-full rounded-lg bg-base-100 tabular-nums"
+                    formControlName="quietHoursStart"
+                    [attr.aria-invalid]="quietHoursError() ? 'true' : null"
+                    [attr.aria-describedby]="quietHoursError() ? 'pref-quiet-error' : null"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    for="pref-quiet-end"
+                    class="mb-1.5 block text-sm font-medium text-base-content"
+                  >
+                    Heures calmes — fin (Dakar)
+                  </label>
+                  <input
+                    id="pref-quiet-end"
+                    type="time"
+                    class="input input-bordered min-h-11 w-full rounded-lg bg-base-100 tabular-nums"
+                    formControlName="quietHoursEnd"
+                    [attr.aria-invalid]="quietHoursError() ? 'true' : null"
+                    [attr.aria-describedby]="quietHoursError() ? 'pref-quiet-error' : null"
+                  />
+                </div>
+              </div>
+
+              @if (quietHoursError(); as errorMsg) {
+                <p id="pref-quiet-error" role="alert" class="text-xs font-medium text-error">
+                  {{ errorMsg }}
+                </p>
+              }
+
+              <div class="flex flex-wrap items-center justify-end gap-2 border-t border-base-300/80 pt-4">
+                <button
+                  type="submit"
+                  class="btn btn-primary min-h-11 gap-2 rounded-lg sm:min-h-10"
+                  [disabled]="savingPreferences() || !networkStatus.isOnline()"
+                  [attr.aria-busy]="savingPreferences()"
+                  data-testid="save-preferences-btn"
+                >
+                  @if (savingPreferences()) {
+                    <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+                  }
+                  <span>Enregistrer les préférences</span>
+                </button>
+              </div>
+            </form>
+          }
+        </section>
+      </div>
+    }
+  }
+</div>
+
+<!-- Enlarged Digital Student Card Drawer (CdkTrapFocus + Escape + focus restore) -->
+@if (overview(); as cardData) {
+  <app-drawer
+    [open]="cardDrawerOpen()"
+    title="Carte d’élève numérique"
+    [subtitle]="cardData.report.schoolName + ' · ' + (cardData.report.academicYearCode ?? '2026–2027')"
+    size="md"
+    (closed)="closeCardDrawer()"
+  >
+    <app-student-card [overview]="cardData" />
+
+    <div drawerFooter class="flex flex-wrap items-center justify-end gap-2">
+      <button
+        type="button"
+        class="btn btn-outline btn-sm min-h-11 rounded-lg sm:min-h-9"
+        (click)="closeCardDrawer()"
+      >
+        Fermer
+      </button>
+      <button
+        type="button"
+        class="btn btn-primary btn-sm min-h-11 gap-1.5 rounded-lg sm:min-h-9"
+        (click)="printStudentCard()"
+      >
+        <svg lucidePrinter [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+        <span>Imprimer la carte</span>
+      </button>
+    </div>
+  </app-drawer>
+}

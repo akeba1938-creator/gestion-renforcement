@@ -19,14 +19,21 @@ import { AuthService } from '../../core/auth/auth.service';
           <p class="text-sm text-base-content/75">
             Ouvre une session simulée en mémoire pour explorer l'interface en développement local.
           </p>
-          <button type="button" class="btn btn-primary w-full" (click)="signInDemo('DIRECTOR')">
+          <button type="button" class="btn btn-primary w-full rounded-lg" (click)="signInDemo('DIRECTOR')">
             Accéder en mode démonstration (Directeur)
           </button>
-          <button type="button" class="btn btn-outline w-full" (click)="signInDemo('TEACHER')">
+          <button type="button" class="btn btn-outline w-full rounded-lg" (click)="signInDemo('TEACHER')">
             Accéder en mode démonstration (Enseignant)
           </button>
-          <button type="button" class="btn btn-outline w-full" (click)="signInDemo('CASHIER')">
+          <button type="button" class="btn btn-outline w-full rounded-lg" (click)="signInDemo('CASHIER')">
             Accéder en mode démonstration (Caissier)
+          </button>
+          <div class="divider my-0 text-xs text-base-content/60">Portail Famille &amp; Élève</div>
+          <button type="button" class="btn btn-outline w-full rounded-lg" (click)="signInDemo('PARENT')">
+            Accéder en mode démonstration (Parent)
+          </button>
+          <button type="button" class="btn btn-outline w-full rounded-lg" (click)="signInDemo('STUDENT')">
+            Accéder en mode démonstration (Élève)
           </button>
         </div>
       </div>
@@ -37,7 +44,9 @@ export class DevLoginPageComponent {
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
 
-  protected signInDemo(role: 'DIRECTOR' | 'CASHIER' | 'TEACHER' = 'DIRECTOR'): void {
+  protected signInDemo(
+    role: 'DIRECTOR' | 'CASHIER' | 'TEACHER' | 'PARENT' | 'STUDENT' = 'DIRECTOR'
+  ): void {
     const profileMap = {
       DIRECTOR: {
         id: 'usr-demo-director',
@@ -56,6 +65,18 @@ export class DevLoginPageComponent {
         fullName: 'Enseignant Démo',
         email: 'enseignant@ecole-demo.invalid',
         targetRoute: '/absences',
+      },
+      PARENT: {
+        id: 'usr-demo-parent',
+        fullName: 'Aminata Diallo (Parent Démo)',
+        email: 'parent@ecole-demo.invalid',
+        targetRoute: '/portal',
+      },
+      STUDENT: {
+        id: 'usr-demo-student',
+        fullName: 'Moussa Diallo-Démo',
+        email: 'eleve@ecole-demo.invalid',
+        targetRoute: '/portal',
       },
     } as const;
     const profile = profileMap[role];

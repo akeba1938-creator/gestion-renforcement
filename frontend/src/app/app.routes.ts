@@ -19,6 +19,27 @@ export const routes: Routes = [
       import('./features/auth/forbidden-page').then((m) => m.ForbiddenPageComponent),
   },
   {
+    path: 'portal',
+    loadComponent: () =>
+      import('./layouts/parent/parent-layout').then((m) => m.ParentLayoutComponent),
+    canActivate: [authGuard, roleGuard],
+    data: { roles: ROUTE_ROLES.portal },
+    children: [
+      {
+        path: '',
+        title: 'Portail Famille & Élève — École SaaS',
+        loadComponent: () =>
+          import('./features/portal/portal-page').then((m) => m.PortalPageComponent),
+      },
+      {
+        path: 'inbox',
+        title: 'Messagerie — École SaaS',
+        loadComponent: () =>
+          import('./features/portal/inbox-page').then((m) => m.InboxPageComponent),
+      },
+    ],
+  },
+  {
     path: '',
     loadComponent: () =>
       import('./layouts/admin/admin-layout').then((m) => m.AdminLayoutComponent),
@@ -46,8 +67,6 @@ export const routes: Routes = [
         path: 'grades',
         title: 'Notes et bulletins — École SaaS',
         canActivate: [roleGuard],
-        // Le rôle TEACHER est volontairement exclu de l'espace admin : il sera
-        // rattaché à son propre espace lorsque TeacherLayoutComponent sera branché.
         data: { roles: ROUTE_ROLES.grades },
         loadComponent: () =>
           import('./features/grades/grades-page').then((m) => m.GradesPageComponent),

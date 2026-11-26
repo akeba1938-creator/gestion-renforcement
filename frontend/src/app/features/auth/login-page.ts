@@ -436,7 +436,15 @@ export class LoginPageComponent {
 
   private handleAuthSuccess(response: AuthResponse): void {
     if (response.status === 'AUTHENTICATED' && this.authService.isAuthenticated()) {
-      const targetUrl = sanitizeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl'));
+      const rawReturnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
+      const role = this.authService.role();
+      const targetUrl = rawReturnUrl
+        ? sanitizeReturnUrl(rawReturnUrl)
+        : role === 'PARENT' || role === 'STUDENT'
+          ? '/portal'
+          : role === 'TEACHER'
+            ? '/absences'
+            : sanitizeReturnUrl(null);
       void this.router.navigateByUrl(targetUrl);
       return;
     }
