@@ -56,7 +56,7 @@ export interface CsrfTokenResponse {
 }
 
 const ROLE_PRIORITY: readonly UserRole[] = [
-  'SAAS_ADMIN',
+  'ADMIN_SAAS',
   'PROMOTER',
   'DIRECTOR',
   'CENSOR',
@@ -68,8 +68,8 @@ const ROLE_PRIORITY: readonly UserRole[] = [
 ];
 
 const BACKEND_ROLE_ALIASES: Readonly<Record<string, UserRole>> = {
-  ADMIN_SAAS: 'SAAS_ADMIN',
-  SAAS_ADMIN: 'SAAS_ADMIN',
+  ADMIN_SAAS: 'ADMIN_SAAS',
+  SAAS_ADMIN: 'ADMIN_SAAS',
   PROMOTER: 'PROMOTER',
   DIRECTOR: 'DIRECTOR',
   CENTER_MANAGER: 'DIRECTOR',
@@ -87,7 +87,7 @@ export function resolvePrimaryRole(
   subjectType: SubjectType
 ): UserRole {
   if (subjectType === 'PLATFORM_ADMIN') {
-    return 'SAAS_ADMIN';
+    return 'ADMIN_SAAS';
   }
 
   const mapped = new Set<UserRole>();

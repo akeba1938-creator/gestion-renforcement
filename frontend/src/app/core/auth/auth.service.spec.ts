@@ -157,7 +157,7 @@ describe('AuthService', () => {
     expect(service.token()).toBe('jwt-access-memory');
   });
 
-  it('supports platform admin login and maps ADMIN_SAAS to SAAS_ADMIN', () => {
+  it('supports platform admin login and maps ADMIN_SAAS to ADMIN_SAAS', () => {
     service
       .loginPlatform({
         email: 'ops@ecole-saas.sn',
@@ -189,7 +189,7 @@ describe('AuthService', () => {
       },
     } satisfies AuthResponse);
 
-    expect(service.role()).toBe('SAAS_ADMIN');
+    expect(service.role()).toBe('ADMIN_SAAS');
     expect(service.user()?.tenantName).toBe('Plateforme École SaaS');
   });
 

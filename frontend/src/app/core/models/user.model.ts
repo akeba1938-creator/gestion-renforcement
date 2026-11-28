@@ -1,5 +1,5 @@
 export type UserRole =
-  | 'SAAS_ADMIN'
+  | 'ADMIN_SAAS'
   | 'PROMOTER'
   | 'DIRECTOR'
   | 'SECRETARY'

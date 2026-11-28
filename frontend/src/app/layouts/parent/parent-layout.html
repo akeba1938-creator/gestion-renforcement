@@ -1,0 +1,131 @@
+<a href="#main-content" class="skip-to-content">Aller au contenu principal</a>
+
+<div class="flex min-h-screen max-w-full flex-col overflow-x-clip bg-base-200 text-base-content">
+  <header
+    class="sticky top-0 z-20 w-full border-b border-base-300 bg-base-100 print:hidden"
+  >
+    <div class="mx-auto flex w-full max-w-6xl min-w-0 items-center justify-between gap-2 px-3 py-2.5 sm:gap-4 sm:px-6">
+      <!-- Brand & School -->
+      <div class="flex min-w-0 items-center gap-2.5 sm:gap-3">
+        <a
+          routerLink="/portal"
+          class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary font-display text-base font-bold text-primary-content transition-colors duration-150 ease-out hover:bg-primary/90 motion-reduce:transition-none"
+          aria-label="Accueil du portail"
+        >
+          E
+        </a>
+        <div class="min-w-0">
+          <p
+            class="truncate font-display text-sm font-semibold tracking-tight text-base-content sm:text-base"
+            [title]="authService.user()?.tenantName ?? 'École SaaS'"
+          >
+            {{ authService.user()?.tenantName ?? 'École SaaS' }}
+          </p>
+          <p class="truncate text-xs text-base-content/60">
+            {{ spaceSubtitle() }}
+          </p>
+        </div>
+      </div>
+
+      <!-- Compact portal navigation (desktop) -->
+      <nav
+        aria-label="Navigation du portail"
+        class="hidden items-center gap-1 md:flex"
+      >
+        <a
+          routerLink="/portal"
+          [routerLinkActiveOptions]="{ paths: 'exact', queryParams: 'ignored', matrixParams: 'ignored', fragment: 'ignored' }"
+          routerLinkActive="bg-primary/10 text-primary font-semibold border-primary/20"
+          class="inline-flex items-center gap-2 rounded-lg border border-transparent px-3 py-1.5 text-sm text-base-content/75 transition-colors duration-150 ease-out hover:bg-base-200/80 hover:text-base-content motion-reduce:transition-none"
+        >
+          <svg lucideLayoutDashboard [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+          <span class="whitespace-nowrap">Portail</span>
+        </a>
+        <a
+          routerLink="/portal/inbox"
+          routerLinkActive="bg-primary/10 text-primary font-semibold border-primary/20"
+          class="inline-flex items-center gap-2 rounded-lg border border-transparent px-3 py-1.5 text-sm text-base-content/75 transition-colors duration-150 ease-out hover:bg-base-200/80 hover:text-base-content motion-reduce:transition-none"
+        >
+          <svg lucideInbox [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+          <span class="whitespace-nowrap">Messagerie</span>
+        </a>
+      </nav>
+
+      <!-- Utility actions -->
+      <div class="flex shrink-0 items-center gap-1 sm:gap-2">
+        <span
+          role="status"
+          aria-live="polite"
+          class="inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-medium sm:px-2.5"
+          [class.border-success/20]="networkStatus.isOnline()"
+          [class.bg-success/10]="networkStatus.isOnline()"
+          [class.text-success]="networkStatus.isOnline()"
+          [class.border-error/20]="!networkStatus.isOnline()"
+          [class.bg-error/10]="!networkStatus.isOnline()"
+          [class.text-error]="!networkStatus.isOnline()"
+          data-testid="network-status-pill"
+        >
+          @if (networkStatus.isOnline()) {
+            <svg lucideWifi [strokeWidth]="1.75" class="h-3.5 w-3.5 shrink-0" aria-hidden="true"></svg>
+            <span class="hidden sm:inline">En ligne</span>
+            <span class="sr-only sm:hidden">En ligne</span>
+          } @else {
+            <svg lucideWifiOff [strokeWidth]="1.75" class="h-3.5 w-3.5 shrink-0" aria-hidden="true"></svg>
+            <span>Hors-ligne</span>
+          }
+        </span>
+
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm min-h-11 min-w-11 gap-2 rounded-lg sm:min-h-8 sm:min-w-0"
+          [attr.aria-label]="themeService.isDark() ? 'Activer le mode clair' : 'Activer le mode sombre'"
+          [attr.aria-pressed]="themeService.isDark()"
+          (click)="themeService.toggleTheme()"
+        >
+          @if (themeService.isDark()) {
+            <svg lucideSun [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+            <span class="hidden lg:inline">Mode clair</span>
+          } @else {
+            <svg lucideMoon [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+            <span class="hidden lg:inline">Mode sombre</span>
+          }
+        </button>
+
+        @if (authService.user(); as user) {
+          <div class="hidden items-center gap-2 rounded-lg border border-base-300/80 bg-base-200/60 px-2.5 py-1 xl:flex">
+            <span
+              class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/15 font-display text-xs font-bold text-primary"
+              aria-hidden="true"
+            >
+              {{ userInitials() }}
+            </span>
+            <div class="max-w-36 min-w-0">
+              <p class="truncate text-xs font-semibold text-base-content" [title]="user.fullName">
+                {{ user.fullName }}
+              </p>
+              <p class="truncate text-[11px] text-base-content/60">{{ roleLabel() }}</p>
+            </div>
+          </div>
+        }
+
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm min-h-11 min-w-11 gap-1.5 rounded-lg sm:min-h-8 sm:min-w-0"
+          aria-label="Se déconnecter"
+          (click)="logout()"
+        >
+          <svg lucideLogOut [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+          <span class="hidden sm:inline">Déconnexion</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main
+    id="main-content"
+    tabindex="-1"
+    class="mx-auto w-full max-w-6xl min-w-0 flex-1 p-4 focus:outline-none sm:p-6"
+  >
+    <router-outlet />
+  </main>
+</div>
