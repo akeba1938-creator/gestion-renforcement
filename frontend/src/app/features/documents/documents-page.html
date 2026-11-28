@@ -1,0 +1,1174 @@
+<div class="space-y-6">
+  <!-- En-tête : bouton contour Vérifier un document + unique btn-primary (+ Émettre un document) -->
+  <app-page-header title="Documents & Convocations" [subtitle]="headerSubtitle()">
+    <div pageHeaderActions class="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        class="btn btn-outline btn-sm min-h-11 gap-1.5 rounded-lg sm:min-h-8"
+        (click)="openVerifyDrawer()"
+      >
+        <svg lucideShieldCheck [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+        Vérifier un document
+      </button>
+
+      <button
+        type="button"
+        class="btn btn-primary btn-sm min-h-11 gap-1.5 rounded-lg sm:min-h-8"
+        (click)="openIssueDrawer()"
+      >
+        <svg lucidePlus [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+        Émettre un document
+      </button>
+    </div>
+  </app-page-header>
+
+  <!-- État 6 : Indicateur discret hors-ligne PWA -->
+  @if (!networkStatus.isOnline()) {
+    <div
+      role="status"
+      aria-live="polite"
+      class="flex items-center gap-3 rounded-xl border border-warning/40 bg-base-100 px-4 py-3 text-sm text-base-content"
+    >
+      <svg lucideWifiOff [strokeWidth]="1.75" class="h-4 w-4 shrink-0 text-warning" aria-hidden="true"></svg>
+      <span>
+        Mode hors-ligne détecté : le registre affiché correspond aux derniers documents synchronisés.
+        L'émission et le téléchargement PDF nécessitent une connexion active.
+      </span>
+    </div>
+  }
+
+  <!-- Synthèse KPI : 4 StatCardComponent max par ligne desktop, encre neutre -->
+  @if (loading() && !kpis()) {
+    <app-skeleton-loader
+      variant="kpi"
+      [count]="4"
+      ariaLabel="Chargement des indicateurs documentaires…"
+    />
+  } @else if (kpis(); as summary) {
+    <section aria-label="Indicateurs des documents officiels et convocations">
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <app-stat-card
+          label="Documents émis"
+          [value]="totalIssuedValue()"
+          [trend]="validTrendLabel()"
+          trendTone="success"
+          description="sur le registre actif"
+          tone="primary"
+          icon="file-check"
+        />
+        <app-stat-card
+          label="Certificats de scolarité"
+          [value]="certificatesValue()"
+          trend="Officiels"
+          trendTone="info"
+          description="PDF vérifiables"
+          tone="secondary"
+          icon="award"
+        />
+        <app-stat-card
+          label="Convocations"
+          [value]="summonsValue()"
+          trend="Parents & tuteurs"
+          trendTone="warning"
+          description="suivi pédagogique"
+          tone="info"
+          icon="clipboard"
+        />
+        <app-stat-card
+          label="Documents révoqués"
+          [value]="revokedValue()"
+          [trend]="duplicatesTrendLabel()"
+          trendTone="neutral"
+          description="historique audité"
+          tone="error"
+          icon="alert"
+        />
+      </div>
+    </section>
+  }
+
+  <!-- Barre de recherche & filtres synchronisés dans l'URL (queryParams) -->
+  <section
+    aria-label="Recherche et filtres des documents officiels"
+    class="rounded-xl border border-base-300/80 bg-base-100 p-4 shadow-xs"
+  >
+    <div class="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-end">
+      <div class="min-w-0 flex-1 space-y-1.5 lg:min-w-64">
+        <label for="documents-search-input" class="block text-xs font-medium text-base-content/75">
+          Rechercher un document
+        </label>
+        <div class="relative">
+          <svg
+            lucideSearch
+            [strokeWidth]="1.75"
+            class="pointer-events-none absolute top-1/2 left-3 z-10 h-4 w-4 shrink-0 -translate-y-1/2 text-base-content/55"
+            aria-hidden="true"
+          ></svg>
+          <input
+            id="documents-search-input"
+            type="search"
+            [formControl]="searchControl"
+            placeholder="Élève, matricule ou référence…"
+            class="input input-bordered min-h-11 w-full rounded-lg pl-9 pr-9 text-sm sm:min-h-10"
+          />
+          @if (searchControl.value.length > 0) {
+            <button
+              type="button"
+              class="btn btn-ghost btn-xs btn-square absolute top-1/2 right-1.5 z-10 -translate-y-1/2 rounded-lg"
+              aria-label="Effacer la recherche"
+              (click)="clearSearch()"
+            >
+              <svg lucideX [strokeWidth]="1.75" class="h-3.5 w-3.5 shrink-0" aria-hidden="true"></svg>
+            </button>
+          }
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:flex lg:items-end">
+        <div class="w-full space-y-1.5 lg:w-52 lg:shrink-0">
+          <label for="documents-type-filter" class="block text-xs font-medium text-base-content/75">
+            Type de document
+          </label>
+          <select
+            id="documents-type-filter"
+            class="select select-bordered min-h-11 w-full rounded-lg text-sm sm:min-h-10"
+            [value]="selectedType()"
+            (change)="onTypeFilterChange($event)"
+          >
+            @for (option of typeFilterOptions; track option.value) {
+              <option [value]="option.value">{{ option.label }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="w-full space-y-1.5 lg:w-44 lg:shrink-0">
+          <label for="documents-status-filter" class="block text-xs font-medium text-base-content/75">
+            Statut
+          </label>
+          <select
+            id="documents-status-filter"
+            class="select select-bordered min-h-11 w-full rounded-lg text-sm sm:min-h-10"
+            [value]="selectedStatus()"
+            (change)="onStatusFilterChange($event)"
+          >
+            @for (option of statusFilterOptions; track option.value) {
+              <option [value]="option.value">{{ option.label }}</option>
+            }
+          </select>
+        </div>
+      </div>
+
+      @if (hasActiveFilters()) {
+        <div class="w-full lg:w-auto lg:shrink-0">
+          <button
+            type="button"
+            class="btn btn-outline min-h-11 w-full gap-1.5 rounded-lg text-sm sm:min-h-10 lg:w-auto"
+            (click)="resetFilters()"
+          >
+            <svg lucideRotateCcw [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+            Réinitialiser
+          </button>
+        </div>
+      }
+    </div>
+  </section>
+
+  <!-- États 1, 2, 3, 4 et Liste des documents -->
+  @if (loading()) {
+    <!-- État 1 : Skeletons dimensionnés zéro CLS -->
+    <div class="hidden md:block">
+      <app-skeleton-loader
+        variant="table"
+        [count]="6"
+        [columns]="6"
+        ariaLabel="Chargement du registre des documents…"
+      />
+    </div>
+    <div class="md:hidden">
+      <app-skeleton-loader
+        variant="card"
+        [count]="4"
+        ariaLabel="Chargement des documents officiels…"
+      />
+    </div>
+  } @else if (errorProblem(); as problem) {
+    <!-- État 4 : Erreur RFC 9457 avec requestId copiable et bouton Réessayer -->
+    <app-error-state [problem]="problem" [retrying]="loading()" (retry)="reload()" />
+  } @else if (documents().length === 0) {
+    @if (hasActiveFilters()) {
+      <!-- État 3 : Vide après filtre -->
+      <app-empty-state
+        variant="filtered"
+        title="Aucun document ne correspond à vos critères"
+        description="Ajustez la recherche, le type ou le statut pour afficher d'autres certificats et convocations."
+        (action)="resetFilters()"
+      />
+    } @else {
+      <!-- État 2 : Vide initial -->
+      <app-empty-state
+        variant="empty"
+        icon="file"
+        title="Aucun document officiel émis"
+        description="Émettez un premier certificat de scolarité, une attestation ou une convocation officielle pour démarrer le registre."
+        actionLabel="Émettre un document"
+        (action)="openIssueDrawer()"
+      />
+    }
+  } @else {
+    <section
+      aria-label="Registre des documents officiels et convocations"
+      class="rounded-xl border border-base-300/80 bg-base-100 shadow-xs"
+    >
+      <!-- Tableau haute densité Desktop (>= 768px, 0 débordement dès 1280px) -->
+      <div class="hidden overflow-x-auto md:block">
+        <table class="w-full table-auto border-collapse text-left">
+          <thead>
+            <tr
+              class="border-b border-base-300/80 text-xs font-semibold uppercase tracking-wider text-base-content/50"
+            >
+              <th scope="col" class="py-3 pl-4 pr-2 text-left font-semibold whitespace-nowrap min-[1400px]:px-3 min-[1400px]:pl-5">
+                Référence
+              </th>
+              <th scope="col" class="px-2 py-3 text-left font-semibold min-[1400px]:px-3">
+                Élève
+              </th>
+              <th scope="col" class="px-2 py-3 text-left font-semibold whitespace-nowrap min-[1400px]:px-3">
+                Type
+              </th>
+              <th scope="col" class="px-2 py-3 text-left font-semibold whitespace-nowrap min-[1400px]:px-3">
+                Date d'émission
+              </th>
+              <th scope="col" class="px-2 py-3 text-left font-semibold whitespace-nowrap min-[1400px]:px-3">
+                Statut
+              </th>
+              <th scope="col" class="py-3 pl-2 pr-4 text-right font-semibold whitespace-nowrap min-[1400px]:px-3 min-[1400px]:pr-5">
+                Actions
+              </th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-base-300/70">
+            @for (doc of documents(); track doc.id) {
+              <tr
+                class="transition-colors duration-150 ease-out hover:bg-base-200/50 motion-reduce:transition-none"
+              >
+                <!-- Référence -->
+                <td class="py-3 pl-4 pr-2 whitespace-nowrap min-[1400px]:px-3 min-[1400px]:pl-5">
+                  <p class="font-mono text-xs font-medium tabular-nums text-base-content">
+                    {{ doc.documentNumber }}
+                  </p>
+                  @if (doc.duplicate) {
+                    <p class="text-[11px] font-medium tabular-nums text-info">
+                      Duplicata #{{ doc.editionNumber }}
+                    </p>
+                  } @else {
+                    <p class="text-[11px] text-base-content/55">
+                      {{ doc.className }}
+                    </p>
+                  }
+                </td>
+
+                <!-- Élève : avatar + nom tronqué + matricule -->
+                <td class="px-2 py-3 min-[1400px]:px-3">
+                  <div class="flex items-center gap-2.5">
+                    <span
+                      class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-primary/20 bg-primary/10 font-display text-xs font-semibold text-primary"
+                      aria-hidden="true"
+                    >
+                      {{ doc.studentInitials }}
+                    </span>
+                    <div class="min-w-0">
+                      <p
+                        class="max-w-32 truncate text-sm font-semibold text-base-content min-[1400px]:max-w-44"
+                        [title]="doc.studentName"
+                      >
+                        {{ doc.studentName }}
+                      </p>
+                      <p class="font-mono text-xs tabular-nums text-base-content/60">
+                        {{ doc.studentMatricule }}
+                      </p>
+                    </div>
+                  </div>
+                </td>
+
+                <!-- Type (StatusBadgeComponent soft) -->
+                <td class="px-2 py-3 whitespace-nowrap min-[1400px]:px-3">
+                  <app-status-badge
+                    [label]="documentTypeShortLabel(doc.documentType)"
+                    [tone]="documentTypeTone(doc.documentType)"
+                    [showDot]="false"
+                  />
+                </td>
+
+                <!-- Date d'émission (Africa/Dakar) -->
+                <td class="px-2 py-3 text-xs whitespace-nowrap tabular-nums text-base-content/65 min-[1400px]:px-3">
+                  {{ doc.issuedAtUtc | dakarDate: 'date' }}
+                </td>
+
+                <!-- Statut (StatusBadgeComponent soft/tinted) -->
+                <td class="px-2 py-3 whitespace-nowrap min-[1400px]:px-3">
+                  <app-status-badge
+                    [label]="documentStatusLabel(doc)"
+                    [tone]="documentStatusTone(doc)"
+                  />
+                </td>
+
+                <!-- Actions : Télécharger + Détail / Carte (0 débordement dès 1280px) -->
+                <td class="py-3 pl-2 pr-4 text-right whitespace-nowrap min-[1400px]:px-3 min-[1400px]:pr-5">
+                  <div class="inline-flex items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      class="inline-flex h-7 items-center justify-center gap-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-xs font-medium whitespace-nowrap text-base-content/75 transition-colors duration-150 ease-out hover:border-base-300/80 hover:bg-base-200/60 hover:text-base-content motion-reduce:transition-none"
+                      [disabled]="downloadingId() === doc.id"
+                      [attr.aria-busy]="downloadingId() === doc.id"
+                      [attr.aria-label]="'Télécharger le PDF ' + doc.documentNumber"
+                      (click)="downloadDocument(doc)"
+                    >
+                      @if (downloadingId() === doc.id) {
+                        <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+                      } @else {
+                        <svg lucideDownload [strokeWidth]="1.75" class="h-3.5 w-3.5 shrink-0" aria-hidden="true"></svg>
+                      }
+                      Télécharger
+                    </button>
+
+                    <button
+                      type="button"
+                      class="inline-flex h-7 items-center justify-center gap-1 rounded-lg border border-base-300/80 bg-base-100 px-2 py-1 text-xs font-medium whitespace-nowrap text-base-content transition-colors duration-150 ease-out hover:bg-base-200/70 motion-reduce:transition-none"
+                      [attr.aria-label]="'Ouvrir le détail et la carte élève pour ' + doc.documentNumber"
+                      (click)="openDetailDrawer(doc)"
+                    >
+                      <svg lucideFileText [strokeWidth]="1.75" class="h-3.5 w-3.5 shrink-0" aria-hidden="true"></svg>
+                      Détail / Carte
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Cartes empilées Mobile (< 768px, zones tactiles >= 44px) -->
+      <div class="space-y-3 p-4 md:hidden">
+        @for (doc of documents(); track doc.id) {
+          <article
+            class="space-y-3 rounded-xl border border-base-300/80 bg-base-100 p-4 shadow-xs transition-colors duration-150 ease-out hover:border-base-300 motion-reduce:transition-none"
+          >
+            <div class="flex items-start justify-between gap-3">
+              <div class="flex min-w-0 items-center gap-3">
+                <span
+                  class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-primary/20 bg-primary/10 font-display text-xs font-semibold text-primary"
+                  aria-hidden="true"
+                >
+                  {{ doc.studentInitials }}
+                </span>
+                <div class="min-w-0">
+                  <p class="truncate text-sm font-semibold text-base-content" [title]="doc.studentName">
+                    {{ doc.studentName }}
+                  </p>
+                  <p class="truncate font-mono text-xs tabular-nums text-base-content/60">
+                    {{ doc.documentNumber }} • {{ doc.studentMatricule }}
+                  </p>
+                </div>
+              </div>
+              <app-status-badge
+                [label]="documentStatusLabel(doc)"
+                [tone]="documentStatusTone(doc)"
+              />
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <app-status-badge
+                [label]="documentTypeShortLabel(doc.documentType)"
+                [tone]="documentTypeTone(doc.documentType)"
+                [showDot]="false"
+              />
+              <span class="tabular-nums text-base-content/65">
+                {{ doc.issuedAtUtc | dakarDate: 'date' }}
+              </span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 border-t border-base-300/70 pt-3">
+              <button
+                type="button"
+                class="btn btn-outline min-h-11 gap-1.5 rounded-lg text-xs"
+                [disabled]="downloadingId() === doc.id"
+                [attr.aria-label]="'Télécharger le PDF ' + doc.documentNumber"
+                (click)="downloadDocument(doc)"
+              >
+                <svg lucideDownload [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+                Télécharger
+              </button>
+
+              <button
+                type="button"
+                class="btn btn-outline min-h-11 gap-1.5 rounded-lg text-xs"
+                [attr.aria-label]="'Ouvrir le détail et la carte élève pour ' + doc.documentNumber"
+                (click)="openDetailDrawer(doc)"
+              >
+                <svg lucideFileText [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+                Détail / Carte
+              </button>
+            </div>
+          </article>
+        }
+      </div>
+
+      <!-- Pagination en pied de tableau -->
+      <nav
+        aria-label="Pagination du registre des documents"
+        class="flex flex-col gap-3 border-t border-base-300/80 px-4 py-3 text-xs text-base-content/60 sm:flex-row sm:items-center sm:justify-between sm:px-6"
+      >
+        <p class="tabular-nums">
+          {{ paginationRangeLabel() }}
+        </p>
+
+        <div class="flex items-center justify-between gap-2 sm:justify-end">
+          <button
+            type="button"
+            class="btn btn-outline btn-sm min-h-11 gap-1 rounded-lg sm:min-h-8"
+            [disabled]="isFirstPage() || loading()"
+            (click)="goToPreviousPage()"
+          >
+            <svg lucideChevronLeft [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+            Précédent
+          </button>
+
+          <span class="px-2 font-medium whitespace-nowrap tabular-nums text-base-content">
+            Page {{ currentPageDisplay() }} / {{ totalPages() }}
+          </span>
+
+          <button
+            type="button"
+            class="btn btn-outline btn-sm min-h-11 gap-1 rounded-lg sm:min-h-8"
+            [disabled]="isLastPage() || loading()"
+            (click)="goToNextPage()"
+          >
+            Suivant
+            <svg lucideChevronRight [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+          </button>
+        </div>
+      </nav>
+    </section>
+  }
+</div>
+
+<!-- Drawers latéraux : Émission, Détail / Carte Élève, Vérification d'authenticité -->
+<app-drawer
+  [open]="drawerOpen()"
+  [title]="drawerTitle()"
+  [subtitle]="drawerSubtitle()"
+  [size]="drawerMode() === 'detail' ? 'lg' : 'md'"
+  [closeDisabled]="submitting() || reissuing() || revoking() || verifying()"
+  (closed)="closeDrawer()"
+>
+  @if (drawerMode() === 'issue') {
+    <div class="space-y-4">
+      @if (issueErrorProblem(); as problem) {
+        <app-error-state [problem]="problem" [retryable]="false" />
+      }
+
+      <form
+        id="issue-document-form"
+        [formGroup]="issueForm"
+        (ngSubmit)="submitIssueDocument()"
+        class="space-y-4"
+        novalidate
+      >
+        <div class="space-y-1.5">
+          <label for="issue-student-select" class="block text-sm font-medium text-base-content">
+            Élève concerné
+          </label>
+          <select
+            id="issue-student-select"
+            formControlName="studentId"
+            class="select select-bordered min-h-11 w-full rounded-lg text-sm sm:min-h-10"
+            [attr.aria-invalid]="issueFieldError('studentId') !== null"
+            aria-describedby="issue-student-error"
+          >
+            <option value="">Sélectionner un élève…</option>
+            @for (student of studentOptions(); track student.id) {
+              <option [value]="student.id">
+                {{ student.fullName }} — {{ student.matricule }} ({{ student.className }})
+              </option>
+            }
+          </select>
+          @if (issueFieldError('studentId'); as err) {
+            <p id="issue-student-error" class="text-xs text-error">{{ err }}</p>
+          }
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="issue-type-select" class="block text-sm font-medium text-base-content">
+            Type de document
+          </label>
+          <select
+            id="issue-type-select"
+            formControlName="documentType"
+            class="select select-bordered min-h-11 w-full rounded-lg text-sm sm:min-h-10"
+          >
+            @for (option of issueTypeOptions; track option.value) {
+              <option [value]="option.value">{{ option.label }}</option>
+            }
+          </select>
+        </div>
+
+        @if (matchingTemplatesForIssue().length > 0) {
+          <div class="space-y-1.5">
+            <label for="issue-template-select" class="block text-sm font-medium text-base-content">
+              Modèle officiel (optionnel)
+            </label>
+            <select
+              id="issue-template-select"
+              formControlName="templateId"
+              class="select select-bordered min-h-11 w-full rounded-lg text-sm sm:min-h-10"
+            >
+              <option value="">Rédaction libre / standard</option>
+              @for (tpl of matchingTemplatesForIssue(); track tpl.id) {
+                <option [value]="tpl.id">{{ tpl.name }} ({{ tpl.code }})</option>
+              }
+            </select>
+          </div>
+        }
+
+        @if (isSummonsSelected()) {
+          <div class="space-y-4 rounded-xl border border-warning/30 bg-warning/5 p-4">
+            <div class="flex items-center gap-2 text-xs font-semibold text-warning">
+              <svg lucideCalendar [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+              <span>Paramètres de convocation (Africa/Dakar)</span>
+            </div>
+
+            <div class="space-y-1.5">
+              <label for="issue-summons-reason" class="block text-sm font-medium text-base-content">
+                Motif de la convocation
+              </label>
+              <input
+                id="issue-summons-reason"
+                type="text"
+                formControlName="summonsReason"
+                placeholder="Ex. Suivi des absences répétées et point pédagogique"
+                class="input input-bordered min-h-11 w-full rounded-lg text-sm sm:min-h-10"
+                [attr.aria-invalid]="issueFieldError('summonsReason') !== null"
+                aria-describedby="issue-summons-reason-error"
+              />
+              @if (issueFieldError('summonsReason'); as err) {
+                <p id="issue-summons-reason-error" class="text-xs text-error">{{ err }}</p>
+              }
+            </div>
+
+            <div class="space-y-1.5">
+              <label for="issue-summons-datetime" class="block text-sm font-medium text-base-content">
+                Date et heure du rendez-vous (Africa/Dakar)
+              </label>
+              <input
+                id="issue-summons-datetime"
+                type="datetime-local"
+                formControlName="summonsDateTimeDakar"
+                class="input input-bordered min-h-11 w-full rounded-lg font-mono text-sm tabular-nums sm:min-h-10"
+                [attr.aria-invalid]="issueFieldError('summonsDateTimeDakar') !== null"
+                aria-describedby="issue-summons-datetime-hint issue-summons-datetime-error"
+              />
+              <p id="issue-summons-datetime-hint" class="text-xs text-base-content/60">
+                Horaire officiel exprimé en fuseau Africa/Dakar (GMT).
+              </p>
+              @if (issueFieldError('summonsDateTimeDakar'); as err) {
+                <p id="issue-summons-datetime-error" class="text-xs text-error">{{ err }}</p>
+              }
+            </div>
+          </div>
+        }
+
+        <div class="space-y-1.5">
+          <label for="issue-note-input" class="block text-sm font-medium text-base-content">
+            Note / précision complémentaire (optionnelle)
+          </label>
+          <textarea
+            id="issue-note-input"
+            rows="3"
+            formControlName="note"
+            placeholder="Ex. Remis en main propre au tuteur pour dépôt de dossier bourse…"
+            class="textarea textarea-bordered w-full rounded-lg text-sm"
+            [attr.aria-invalid]="issueFieldError('note') !== null"
+            aria-describedby="issue-note-error"
+          ></textarea>
+          @if (issueFieldError('note'); as err) {
+            <p id="issue-note-error" class="text-xs text-error">{{ err }}</p>
+          }
+        </div>
+      </form>
+    </div>
+  } @else if (drawerMode() === 'detail' && selectedDocument(); as doc) {
+    <div class="space-y-5">
+      @if (detailErrorProblem(); as problem) {
+        <app-error-state [problem]="problem" [retryable]="false" />
+      }
+
+      <!-- Bandeau de synthèse du document -->
+      <div class="space-y-3 rounded-xl border border-base-300/80 bg-base-200/35 p-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="min-w-0">
+            <p class="text-xs font-medium uppercase tracking-wider text-base-content/55">
+              {{ documentTypeLabel(doc.documentType) }}
+            </p>
+            <p class="mt-0.5 font-mono text-base font-semibold tabular-nums text-base-content">
+              {{ doc.documentNumber }}
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <app-status-badge
+              [label]="documentStatusLabel(doc)"
+              [tone]="documentStatusTone(doc)"
+            />
+            @if (doc.duplicate) {
+              <app-status-badge
+                [label]="'Édition #' + doc.editionNumber"
+                tone="info"
+                [showDot]="false"
+              />
+            }
+          </div>
+        </div>
+
+        @if (doc.status === 'REVOKED' && doc.revocationReason) {
+          <div class="rounded-lg border border-error/25 bg-error/10 px-3 py-2 text-xs text-error">
+            <span class="font-semibold">Motif de révocation :</span> {{ doc.revocationReason }}
+            @if (doc.revokedAtUtc) {
+              <span class="ml-1 tabular-nums">({{ doc.revokedAtUtc | dakarDate: 'datetime' }})</span>
+            }
+          </div>
+        }
+      </div>
+
+      <!-- Métadonnées officielles -->
+      <section aria-labelledby="doc-meta-heading" class="space-y-3 rounded-xl border border-base-300/80 bg-base-100 p-4">
+        <div class="flex items-center gap-2">
+          <svg lucideFileText [strokeWidth]="1.75" class="h-4 w-4 shrink-0 text-primary" aria-hidden="true"></svg>
+          <h3 id="doc-meta-heading" class="font-display text-sm font-semibold text-base-content">
+            Métadonnées &amp; intégrité
+          </h3>
+        </div>
+
+        <dl class="space-y-2.5 text-sm">
+          <div class="flex items-center justify-between gap-3">
+            <dt class="text-xs text-base-content/60">Élève</dt>
+            <dd class="truncate font-medium text-base-content" [title]="doc.studentName">
+              {{ doc.studentName }}
+            </dd>
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <dt class="text-xs text-base-content/60">Matricule</dt>
+            <dd class="font-mono text-xs font-medium tabular-nums text-base-content">
+              {{ doc.studentMatricule }}
+            </dd>
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <dt class="text-xs text-base-content/60">Classe &amp; Année</dt>
+            <dd class="text-xs font-medium text-base-content">
+              {{ doc.className }} • <span class="tabular-nums">{{ doc.academicYearLabel }}</span>
+            </dd>
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <dt class="text-xs text-base-content/60">Émis le (Dakar)</dt>
+            <dd class="text-xs font-medium tabular-nums text-base-content">
+              {{ doc.issuedAtUtc | dakarDate: 'datetime' }}
+            </dd>
+          </div>
+          @if (doc.validUntilUtc) {
+            <div class="flex items-center justify-between gap-3">
+              <dt class="text-xs text-base-content/60">Valide jusqu'au</dt>
+              <dd class="text-xs font-medium tabular-nums text-base-content">
+                {{ doc.validUntilUtc | dakarDate: 'date' }}
+              </dd>
+            </div>
+          }
+          <div class="flex items-center justify-between gap-3">
+            <dt class="text-xs text-base-content/60">Fichier PDF</dt>
+            <dd class="font-mono text-xs tabular-nums text-base-content/80">
+              {{ doc.fileName }} ({{ formatFileSize(doc.fileSizeBytes) }})
+            </dd>
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <dt class="text-xs text-base-content/60">Empreinte SHA-256</dt>
+            <dd class="font-mono text-xs text-base-content/80" [title]="doc.contentSha256">
+              {{ shortSha256(doc.contentSha256) }}
+            </dd>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <dt class="text-xs text-base-content/60">Jeton de vérification</dt>
+            <dd class="flex items-center gap-1.5">
+              <code class="rounded-lg border border-base-300 bg-base-200 px-2 py-0.5 font-mono text-xs text-base-content">
+                {{ doc.verificationToken }}
+              </code>
+              <button
+                type="button"
+                class="btn btn-ghost btn-xs gap-1 rounded-lg"
+                aria-label="Copier le jeton de vérification"
+                (click)="copyVerificationToken(doc.verificationToken)"
+              >
+                @if (tokenCopied()) {
+                  <svg lucideCheck [strokeWidth]="1.75" class="h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true"></svg>
+                  <span class="text-success">Copié</span>
+                } @else {
+                  <svg lucideCopy [strokeWidth]="1.75" class="h-3.5 w-3.5 shrink-0" aria-hidden="true"></svg>
+                  <span>Copier</span>
+                }
+              </button>
+            </dd>
+          </div>
+        </dl>
+
+        @if (doc.renderedBody) {
+          <div class="rounded-lg border border-base-300/80 bg-base-200/40 p-3 text-xs leading-relaxed text-base-content/80">
+            {{ doc.renderedBody }}
+          </div>
+        }
+      </section>
+
+      <!-- Actions cycle de vie : Duplicata & Révocation -->
+      <section aria-label="Actions de gestion du document" class="space-y-3 rounded-xl border border-base-300/80 bg-base-100 p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="font-display text-sm font-semibold text-base-content">
+            Duplicata &amp; Révocation
+          </h3>
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              class="btn btn-outline btn-xs min-h-9 gap-1.5 rounded-lg px-3"
+              [disabled]="reissuing() || revoking()"
+              (click)="toggleReissuePanel()"
+            >
+              <svg lucideRefreshCw [strokeWidth]="1.75" class="h-3.5 w-3.5 shrink-0" aria-hidden="true"></svg>
+              Émettre un duplicata
+            </button>
+
+            @if (doc.status !== 'REVOKED') {
+              <button
+                type="button"
+                class="btn btn-outline btn-error btn-xs min-h-9 gap-1.5 rounded-lg px-3"
+                [disabled]="reissuing() || revoking()"
+                (click)="toggleRevokePanel()"
+              >
+                <svg lucideCircleAlert [strokeWidth]="1.75" class="h-3.5 w-3.5 shrink-0" aria-hidden="true"></svg>
+                Révoquer
+              </button>
+            }
+          </div>
+        </div>
+
+        @if (reissuePanelOpen()) {
+          <form
+            [formGroup]="reissueForm"
+            (ngSubmit)="submitReissue()"
+            class="space-y-3 rounded-lg border border-base-300/80 bg-base-200/35 p-3"
+            novalidate
+          >
+            <div class="space-y-1">
+              <label for="reissue-reason-input" class="block text-xs font-medium text-base-content">
+                Motif de l'émission du duplicata
+              </label>
+              <input
+                id="reissue-reason-input"
+                type="text"
+                formControlName="reason"
+                placeholder="Ex. Perte de l'original lors du dépôt administratif"
+                class="input input-bordered min-h-10 w-full rounded-lg text-sm"
+                [attr.aria-invalid]="reissueReasonError() !== null"
+                aria-describedby="reissue-reason-error"
+              />
+              @if (reissueReasonError(); as err) {
+                <p id="reissue-reason-error" class="text-xs text-error">{{ err }}</p>
+              }
+            </div>
+            <div class="flex justify-end gap-2">
+              <button
+                type="button"
+                class="btn btn-ghost btn-xs min-h-9 rounded-lg px-3"
+                [disabled]="reissuing()"
+                (click)="toggleReissuePanel()"
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                class="btn btn-outline btn-xs min-h-9 gap-1.5 rounded-lg px-3"
+                [disabled]="reissuing()"
+                [attr.aria-busy]="reissuing()"
+              >
+                @if (reissuing()) {
+                  <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+                }
+                Confirmer le duplicata
+              </button>
+            </div>
+          </form>
+        }
+
+        @if (revokePanelOpen() && doc.status !== 'REVOKED') {
+          <form
+            [formGroup]="revokeForm"
+            (ngSubmit)="requestRevokeConfirmation()"
+            class="space-y-3 rounded-lg border border-error/30 bg-error/5 p-3"
+            novalidate
+          >
+            <div class="space-y-1">
+              <label for="revoke-reason-input" class="block text-xs font-medium text-base-content">
+                Motif de révocation définitive
+              </label>
+              <input
+                id="revoke-reason-input"
+                type="text"
+                formControlName="reason"
+                placeholder="Ex. Erreur de classe sur le document initial"
+                class="input input-bordered min-h-10 w-full rounded-lg text-sm"
+                [attr.aria-invalid]="revokeReasonError() !== null"
+                aria-describedby="revoke-reason-error"
+              />
+              @if (revokeReasonError(); as err) {
+                <p id="revoke-reason-error" class="text-xs text-error">{{ err }}</p>
+              }
+            </div>
+            <div class="flex justify-end gap-2">
+              <button
+                type="button"
+                class="btn btn-ghost btn-xs min-h-9 rounded-lg px-3"
+                [disabled]="revoking()"
+                (click)="toggleRevokePanel()"
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                class="btn btn-error btn-xs min-h-9 gap-1.5 rounded-lg px-3"
+                [disabled]="revoking()"
+              >
+                Révoquer ce document
+              </button>
+            </div>
+          </form>
+        }
+      </section>
+
+      <!-- Aperçu imprimable de Carte Élève -->
+      <section aria-labelledby="student-card-heading" class="space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <svg lucideAward [strokeWidth]="1.75" class="h-4 w-4 shrink-0 text-secondary" aria-hidden="true"></svg>
+            <h3 id="student-card-heading" class="font-display text-sm font-semibold text-base-content">
+              Aperçu imprimable — Carte Élève
+            </h3>
+          </div>
+          <button
+            type="button"
+            class="btn btn-outline btn-xs min-h-9 gap-1.5 rounded-lg px-3"
+            (click)="printStudentCard()"
+          >
+            <svg lucidePrinter [strokeWidth]="1.75" class="h-3.5 w-3.5 shrink-0" aria-hidden="true"></svg>
+            Imprimer la carte
+          </button>
+        </div>
+
+        <article
+          data-testid="student-id-card"
+          class="print-card-only overflow-hidden rounded-xl border border-base-300 bg-base-100 shadow-xs"
+        >
+          <!-- Bandeau institutionnel de la carte scolaire -->
+          <div class="flex items-center justify-between gap-3 bg-neutral px-4 py-3 text-neutral-content">
+            <div class="flex min-w-0 items-center gap-2.5">
+              <span
+                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary font-display text-sm font-bold text-primary-content"
+                aria-hidden="true"
+              >
+                E
+              </span>
+              <div class="min-w-0">
+                <p class="truncate font-display text-xs font-bold tracking-tight text-neutral-content" [title]="schoolName()">
+                  {{ schoolName() }}
+                </p>
+                <p class="text-[10px] font-semibold uppercase tracking-wider text-neutral-content/75">
+                  Carte d'identité scolaire
+                </p>
+              </div>
+            </div>
+            <span class="rounded-lg border border-neutral-content/20 bg-neutral-content/10 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-neutral-content whitespace-nowrap">
+              {{ doc.academicYearLabel }}
+            </span>
+          </div>
+
+          <!-- Corps de la carte : photo/initiales + identité + matrice QR de vérification -->
+          <div class="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div class="flex min-w-0 items-center gap-3.5">
+              <div
+                class="flex h-16 w-14 shrink-0 flex-col items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary"
+                aria-hidden="true"
+              >
+                <span class="font-display text-lg font-bold tracking-tight">
+                  {{ doc.studentInitials }}
+                </span>
+                <span class="text-[9px] font-medium uppercase tracking-wider text-primary/80">
+                  Élève
+                </span>
+              </div>
+
+              <div class="min-w-0 space-y-1">
+                <p class="truncate font-display text-base font-bold tracking-tight text-base-content" [title]="doc.studentName">
+                  {{ doc.studentName }}
+                </p>
+                <p class="font-mono text-xs font-semibold tabular-nums text-base-content/85">
+                  Matricule : {{ doc.studentMatricule }}
+                </p>
+                <div class="flex flex-wrap items-center gap-2 text-xs text-base-content/65">
+                  <span class="inline-flex items-center rounded-lg border border-base-300/80 bg-base-200/70 px-2 py-0.5 font-medium text-base-content/85 whitespace-nowrap">
+                    {{ doc.className }}
+                  </span>
+                  @if (doc.guardianName) {
+                    <span class="truncate" [title]="'Tuteur : ' + doc.guardianName">
+                      Tuteur : {{ doc.guardianName }}
+                    </span>
+                  }
+                </div>
+              </div>
+            </div>
+
+            <!-- Code QR déterministe SVG + code court -->
+            <div class="flex shrink-0 items-center gap-3 sm:flex-col sm:items-end sm:gap-1.5">
+              <div
+                class="rounded-lg border border-base-300 bg-base-100 p-1.5 text-base-content"
+                role="img"
+                [attr.aria-label]="'Code de vérification pour ' + doc.documentNumber"
+              >
+                <svg
+                  viewBox="0 0 9 9"
+                  class="h-14 w-14"
+                  shape-rendering="crispEdges"
+                  aria-hidden="true"
+                >
+                  @for (cell of selectedCardMatrix(); track cell.id) {
+                    <rect [attr.x]="cell.x" [attr.y]="cell.y" width="1" height="1" fill="currentColor"></rect>
+                  }
+                </svg>
+              </div>
+              <p class="font-mono text-[10px] tabular-nums text-base-content/60">
+                {{ doc.documentNumber }}
+              </p>
+            </div>
+          </div>
+        </article>
+      </section>
+    </div>
+  } @else if (drawerMode() === 'verify') {
+    <div class="space-y-5">
+      <form
+        id="verify-document-form"
+        [formGroup]="verifyForm"
+        (ngSubmit)="submitVerify()"
+        class="space-y-4"
+        novalidate
+      >
+        <div class="space-y-1.5">
+          <label for="verify-token-input" class="block text-sm font-medium text-base-content">
+            Jeton ou référence de vérification
+          </label>
+          <input
+            id="verify-token-input"
+            type="text"
+            formControlName="token"
+            autocomplete="off"
+            placeholder="Ex. verif-doc-2026-0048-demo"
+            class="input input-bordered min-h-11 w-full rounded-lg font-mono text-sm sm:min-h-10"
+            [attr.aria-invalid]="verifyTokenError() !== null"
+            aria-describedby="verify-token-hint verify-token-error"
+          />
+          <p id="verify-token-hint" class="text-xs text-base-content/60">
+            Saisissez le jeton imprimé sur le certificat ou la convocation pour vérifier sa validité
+            et son intégrité SHA-256.
+          </p>
+          @if (verifyTokenError(); as err) {
+            <p id="verify-token-error" class="text-xs text-error">{{ err }}</p>
+          }
+        </div>
+      </form>
+
+      @if (verificationResult(); as result) {
+        <section
+          role="status"
+          aria-live="polite"
+          data-testid="verification-result-card"
+          class="space-y-4 rounded-xl border p-4"
+          [class]="
+            result.validityStatus === 'VALID' && result.authentic
+              ? 'border-success/30 bg-success/10 text-base-content'
+              : result.validityStatus === 'REVOKED' || result.status === 'REVOKED'
+                ? 'border-error/30 bg-error/10 text-base-content'
+                : 'border-warning/30 bg-warning/10 text-base-content'
+          "
+        >
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-start gap-2.5">
+              @if (result.validityStatus === 'VALID' && result.authentic) {
+                <svg lucideCircleCheck [strokeWidth]="1.75" class="mt-0.5 h-5 w-5 shrink-0 text-success" aria-hidden="true"></svg>
+              } @else {
+                <svg lucideCircleAlert [strokeWidth]="1.75" class="mt-0.5 h-5 w-5 shrink-0 text-error" aria-hidden="true"></svg>
+              }
+              <div>
+                <h3 class="font-display text-sm font-semibold text-base-content">
+                  @if (result.validityStatus === 'VALID' && result.authentic) {
+                    Document authentique et valide
+                  } @else if (result.status === 'REVOKED' || result.validityStatus === 'REVOKED') {
+                    Document révoqué — non valide
+                  } @else {
+                    Document expiré
+                  }
+                </h3>
+                <p class="mt-0.5 font-mono text-xs tabular-nums text-base-content/75">
+                  {{ result.documentNumber }} • {{ result.schoolName }}
+                </p>
+              </div>
+            </div>
+            <app-status-badge
+              [label]="verificationStatusLabel(result)"
+              [tone]="verificationStatusTone(result)"
+            />
+          </div>
+
+          <dl class="space-y-2 rounded-lg border border-base-300/70 bg-base-100 p-3 text-xs">
+            <div class="flex items-center justify-between gap-3">
+              <dt class="text-base-content/60">Type</dt>
+              <dd class="font-medium text-base-content">
+                {{ documentTypeLabel(result.documentType) }}
+              </dd>
+            </div>
+            <div class="flex items-center justify-between gap-3">
+              <dt class="text-base-content/60">Élève</dt>
+              <dd class="font-medium text-base-content">{{ result.studentFullName }}</dd>
+            </div>
+            <div class="flex items-center justify-between gap-3">
+              <dt class="text-base-content/60">Matricule</dt>
+              <dd class="font-mono tabular-nums text-base-content">{{ result.studentMatricule }}</dd>
+            </div>
+            <div class="flex items-center justify-between gap-3">
+              <dt class="text-base-content/60">Émis le (Dakar)</dt>
+              <dd class="tabular-nums text-base-content">
+                {{ result.issuedAtUtc | dakarDate: 'datetime' }}
+              </dd>
+            </div>
+            <div class="flex items-center justify-between gap-3">
+              <dt class="text-base-content/60">Intégrité binaire</dt>
+              <dd class="font-medium text-base-content">
+                {{ result.integrityVerified ? 'SHA-256 confirmé' : 'Non vérifié' }}
+              </dd>
+            </div>
+            @if (result.revocationReason) {
+              <div class="border-t border-base-300/70 pt-2 text-error">
+                <span class="font-semibold">Motif de révocation :</span> {{ result.revocationReason }}
+              </div>
+            }
+          </dl>
+        </section>
+      } @else if (verificationNotFound()) {
+        <div
+          role="alert"
+          data-testid="verification-not-found"
+          class="space-y-2 rounded-xl border border-error/30 bg-error/10 p-4 text-sm text-base-content"
+        >
+          <div class="flex items-center gap-2 font-display font-semibold text-error">
+            <svg lucideCircleAlert [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+            <span>Introuvable</span>
+          </div>
+          <p class="text-xs text-base-content/80">
+            {{ verificationErrorProblem()?.detail || 'Aucun document officiel ne correspond à ce jeton de vérification.' }}
+          </p>
+        </div>
+      } @else if (verificationErrorProblem(); as problem) {
+        <app-error-state [problem]="problem" [retryable]="false" />
+      }
+    </div>
+  }
+
+  <div drawerFooter class="flex flex-wrap justify-end gap-2">
+    @if (drawerMode() === 'issue') {
+      <button
+        type="button"
+        class="btn btn-ghost min-h-11 rounded-lg sm:min-h-10"
+        [disabled]="submitting()"
+        (click)="closeDrawer()"
+      >
+        Annuler
+      </button>
+      <button
+        type="submit"
+        form="issue-document-form"
+        class="btn btn-primary min-h-11 rounded-lg sm:min-h-10"
+        [disabled]="submitting()"
+        [attr.aria-busy]="submitting()"
+      >
+        @if (submitting()) {
+          <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+        }
+        Émettre le document
+      </button>
+    } @else if (drawerMode() === 'verify') {
+      <button
+        type="button"
+        class="btn btn-ghost min-h-11 rounded-lg sm:min-h-10"
+        [disabled]="verifying()"
+        (click)="closeDrawer()"
+      >
+        Fermer
+      </button>
+      <button
+        type="submit"
+        form="verify-document-form"
+        class="btn btn-primary min-h-11 rounded-lg sm:min-h-10"
+        [disabled]="verifying()"
+        [attr.aria-busy]="verifying()"
+      >
+        @if (verifying()) {
+          <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+        }
+        Vérifier l'authenticité
+      </button>
+    } @else if (drawerMode() === 'detail' && selectedDocument(); as doc) {
+      <button
+        type="button"
+        class="btn btn-ghost min-h-11 rounded-lg sm:min-h-10"
+        [disabled]="reissuing() || revoking()"
+        (click)="closeDrawer()"
+      >
+        Fermer
+      </button>
+      <button
+        type="button"
+        class="btn btn-primary min-h-11 gap-1.5 rounded-lg sm:min-h-10"
+        [disabled]="downloadingId() === doc.id"
+        [attr.aria-busy]="downloadingId() === doc.id"
+        (click)="downloadDocument(doc)"
+      >
+        @if (downloadingId() === doc.id) {
+          <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+        } @else {
+          <svg lucideDownload [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+        }
+        Télécharger le PDF
+      </button>
+    }
+  </div>
+</app-drawer>
+
+<!-- Modale de confirmation destructive pour la révocation d'un document officiel -->
+<app-confirm-dialog
+  [open]="revokeConfirmOpen()"
+  title="Révoquer ce document officiel ?"
+  [message]="
+    selectedDocument()
+      ? 'Le document ' +
+        selectedDocument()!.documentNumber +
+        ' sera marqué comme révoqué et toute vérification ultérieure signalera son invalidité. Cette opération est irréversible.'
+      : 'Cette opération est irréversible.'
+  "
+  confirmLabel="Confirmer la révocation"
+  cancelLabel="Annuler"
+  tone="destructive"
+  [loading]="revoking()"
+  (confirm)="confirmRevoke()"
+  (cancel)="cancelRevokeConfirmation()"
+/>

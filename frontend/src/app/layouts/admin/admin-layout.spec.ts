@@ -54,11 +54,12 @@ describe('AdminLayoutComponent', () => {
     expect(links).toEqual(['/dashboard', '/students', '/finances']);
     expect(links).not.toContain('/grades');
     expect(links).not.toContain('/absences');
+    expect(links).not.toContain('/documents');
     expect(links).not.toContain('/import');
     expect(links).not.toContain('/settings');
   });
 
-  it('shows all 7 admin navigation entries for DIRECTOR and only permitted ones for ADMIN_SAAS and TEACHER', () => {
+  it('shows all 8 admin navigation entries for DIRECTOR and only permitted ones for ADMIN_SAAS and TEACHER', () => {
     setUserRole(authService, 'DIRECTOR');
     const fixture = TestBed.createComponent(AdminLayoutComponent);
     fixture.detectChanges();
@@ -73,6 +74,7 @@ describe('AdminLayoutComponent', () => {
       '/grades',
       '/absences',
       '/finances',
+      '/documents',
       '/import',
       '/settings',
     ]);

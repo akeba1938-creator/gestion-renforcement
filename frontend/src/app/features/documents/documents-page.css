@@ -1,0 +1,5 @@
+@media print {
+  :host ::ng-deep .print-card-only {
+    break-inside: avoid;
+  }
+}

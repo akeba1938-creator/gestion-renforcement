@@ -15,6 +15,7 @@ import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/rou
 import {
   LucideCalendar,
   LucideCalendarCheck,
+  LucideFileText,
   LucideGraduationCap,
   LucideLayoutDashboard,
   LucideLogOut,
@@ -42,6 +43,7 @@ export type AdminNavIcon =
   | 'grades'
   | 'attendance'
   | 'finance'
+  | 'documents'
   | 'import'
   | 'settings';
 
@@ -96,6 +98,13 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
     roles: ROUTE_ROLES.finance,
   },
   {
+    route: '/documents',
+    label: 'Documents',
+    icon: 'documents',
+    group: 'main',
+    roles: ROUTE_ROLES.documents,
+  },
+  {
     route: '/import',
     label: 'Import Excel',
     icon: 'import',
@@ -135,6 +144,7 @@ const ROLE_LABELS: Readonly<Record<UserRole, string>> = {
     RouterLinkActive,
     LucideCalendar,
     LucideCalendarCheck,
+    LucideFileText,
     LucideGraduationCap,
     LucideLayoutDashboard,
     LucideLogOut,
