@@ -78,7 +78,9 @@ describe('authInterceptor', () => {
 
     http.get('/api/v1/students').subscribe();
     const req1 = httpMock.expectOne('/api/v1/students');
+    expect(req1.request.withCredentials).toBe(true);
     expect(req1.request.headers.get('Authorization')).toBe('Bearer secret-memory-jwt');
+    expect(req1.request.headers.has('X-XSRF-TOKEN')).toBe(false);
     expect(req1.request.headers.keys().some((k) => k.toLowerCase().includes('tenant'))).toBe(false);
     req1.flush({});
 
@@ -118,8 +120,61 @@ describe('authInterceptor', () => {
       http.get(url).subscribe();
       const req = httpMock.expectOne(url);
       expect(req.request.headers.has('Authorization')).toBe(false);
+      expect(req.request.headers.has('X-XSRF-TOKEN')).toBe(false);
+      expect(req.request.withCredentials).toBe(false);
       req.flush({});
     }
+  });
+
+  it('propagates withCredentials and X-XSRF-TOKEN from cookie on POST/PUT/PATCH/DELETE without touching localStorage', () => {
+    const { http, httpMock } = setupTesting('/api/v1', true);
+    const doc = TestBed.inject(DOCUMENT);
+    const storageGetSpy = vi.spyOn(Storage.prototype, 'getItem');
+    const storageSetSpy = vi.spyOn(Storage.prototype, 'setItem');
+    doc.cookie = 'XSRF-TOKEN=csrf-cookie-value-42; path=/';
+
+    http.get('/api/v1/students').subscribe();
+    const getReq = httpMock.expectOne('/api/v1/students');
+    expect(getReq.request.withCredentials).toBe(true);
+    expect(getReq.request.headers.has('X-XSRF-TOKEN')).toBe(false);
+    getReq.flush({});
+
+    http.post('/api/v1/students', { name: 'Awa' }).subscribe();
+    const postReq = httpMock.expectOne('/api/v1/students');
+    expect(postReq.request.withCredentials).toBe(true);
+    expect(postReq.request.headers.get('X-XSRF-TOKEN')).toBe('csrf-cookie-value-42');
+    expect(postReq.request.headers.get('Authorization')).toBe('Bearer secret-memory-jwt');
+    postReq.flush({});
+
+    http.put('/api/v1/students/1', { name: 'Awa' }).subscribe();
+    const putReq = httpMock.expectOne('/api/v1/students/1');
+    expect(putReq.request.withCredentials).toBe(true);
+    expect(putReq.request.headers.get('X-XSRF-TOKEN')).toBe('csrf-cookie-value-42');
+    putReq.flush({});
+
+    http.patch('/api/v1/students/1', { status: 'ACTIVE' }).subscribe();
+    const patchReq = httpMock.expectOne('/api/v1/students/1');
+    expect(patchReq.request.withCredentials).toBe(true);
+    expect(patchReq.request.headers.get('X-XSRF-TOKEN')).toBe('csrf-cookie-value-42');
+    patchReq.flush({});
+
+    http.delete('/api/v1/students/1').subscribe();
+    const deleteReq = httpMock.expectOne('/api/v1/students/1');
+    expect(deleteReq.request.withCredentials).toBe(true);
+    expect(deleteReq.request.headers.get('X-XSRF-TOKEN')).toBe('csrf-cookie-value-42');
+    deleteReq.flush({});
+
+    http.post('https://tiers.example.com/api/v1/webhook', {}).subscribe();
+    const thirdPartyPost = httpMock.expectOne('https://tiers.example.com/api/v1/webhook');
+    expect(thirdPartyPost.request.withCredentials).toBe(false);
+    expect(thirdPartyPost.request.headers.has('X-XSRF-TOKEN')).toBe(false);
+    expect(thirdPartyPost.request.headers.has('Authorization')).toBe(false);
+    thirdPartyPost.flush({});
+
+    expect(storageGetSpy).not.toHaveBeenCalled();
+    expect(storageSetSpy).not.toHaveBeenCalled();
+    storageGetSpy.mockRestore();
+    storageSetSpy.mockRestore();
   });
 
   it('matches exact origin and segment boundary when API_BASE_URL is absolute, rejecting lookalike domains', () => {

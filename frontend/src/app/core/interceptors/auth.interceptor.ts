@@ -9,6 +9,9 @@ import { API_BASE_URL } from '../config/api.config';
 import { ProblemDetailError } from '../models/problem-detail.model';
 
 const IS_AUTH_RETRY = new HttpContextToken<boolean>(() => false);
+const CSRF_COOKIE_NAME = 'XSRF-TOKEN';
+const CSRF_HEADER_NAME = 'X-XSRF-TOKEN';
+const MUTATING_HTTP_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 const AUTH_BYPASS_SEGMENTS: readonly string[] = [
   '/auth/login',
@@ -65,6 +68,35 @@ function isAuthBypassEndpoint(requestUrl: string, apiBaseUrl: string, appOrigin:
   );
 }
 
+function isMutatingMethod(method: string): boolean {
+  return MUTATING_HTTP_METHODS.has(method.toUpperCase());
+}
+
+function readCookie(document: Document, name: string): string | null {
+  const cookieString = document?.cookie ?? '';
+  if (!cookieString) {
+    return null;
+  }
+
+  const prefix = `${name}=`;
+  for (const part of cookieString.split(';')) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      const value = trimmed.slice(prefix.length).trim();
+      if (!value) {
+        return null;
+      }
+      try {
+        return decodeURIComponent(value);
+      } catch {
+        return value;
+      }
+    }
+  }
+
+  return null;
+}
+
 function isUnauthorizedError(error: unknown): boolean {
   if (error instanceof HttpErrorResponse) {
     return error.status === 401;
@@ -90,14 +122,17 @@ function redirectToLogin(router: Router | null): void {
 }
 
 /**
- * Attaches the in-memory Bearer token ONLY to requests targeting our own API
- * (exact origin match + path segment boundary on `API_BASE_URL`).
- * Never attaches a client-chosen tenant header: the server resolves the tenant
- * strictly from the authenticated token.
- *
- * On `401 Unauthorized` for authenticated API requests, performs a single-flight
- * cookie-backed refresh via `AuthService.refresh()`, retries the original request
- * once, or clears the session and redirects to `/login` on failure.
+ * Secures outbound HTTP requests targeting our own API (`API_BASE_URL` exact origin + segment):
+ * - Always enables `withCredentials: true` for `HttpOnly` refresh cookies and CSRF cookie exchange.
+ * - Propagates the `X-XSRF-TOKEN` header from the `XSRF-TOKEN` cookie on mutating requests
+ *   (`POST`, `PUT`, `PATCH`, `DELETE`) without ever reading or writing `localStorage`.
+ * - Attaches the in-memory Bearer access token only to protected API endpoints (never to
+ *   third-party origins or auth bypass endpoints).
+ * - Never attaches a client-chosen tenant header: the server resolves the tenant strictly from
+ *   the verified JWT.
+ * - On `401 Unauthorized` for authenticated API requests, performs a single-flight cookie-backed
+ *   refresh via `AuthService.refresh()`, retries the original request once, or clears the session
+ *   and redirects to `/login` on failure.
  */
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const authService = inject(AuthService);
@@ -110,19 +145,32 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     return next(req);
   }
 
-  if (isAuthBypassEndpoint(req.url, apiBaseUrl, appOrigin)) {
-    return next(req);
+  const bypassAuth = isAuthBypassEndpoint(req.url, apiBaseUrl, appOrigin);
+  const token = bypassAuth ? null : authService.token();
+
+  const headersToSet: Record<string, string> = {};
+  if (token && !req.headers.has('Authorization')) {
+    headersToSet['Authorization'] = `Bearer ${token}`;
+  }
+  if (isMutatingMethod(req.method) && !req.headers.has(CSRF_HEADER_NAME)) {
+    const xsrfToken = readCookie(document, CSRF_COOKIE_NAME);
+    if (xsrfToken) {
+      headersToSet[CSRF_HEADER_NAME] = xsrfToken;
+    }
   }
 
-  const token = authService.token();
+  const hasHeadersToSet = Object.keys(headersToSet).length > 0;
   const outboundRequest =
-    token && !req.headers.has('Authorization')
+    !req.withCredentials || hasHeadersToSet
       ? req.clone({
-          setHeaders: {
-            Authorization: `Bearer ${token}`,
-          },
+          withCredentials: true,
+          ...(hasHeadersToSet ? { setHeaders: headersToSet } : {}),
         })
       : req;
+
+  if (bypassAuth) {
+    return next(outboundRequest);
+  }
 
   return next(outboundRequest).pipe(
     catchError((error: unknown) => {
@@ -139,11 +187,20 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
             return throwError(() => error);
           }
 
+          const retryHeaders: Record<string, string> = {
+            Authorization: `Bearer ${refreshedToken}`,
+          };
+          if (isMutatingMethod(req.method) && !req.headers.has(CSRF_HEADER_NAME)) {
+            const xsrfToken = readCookie(document, CSRF_COOKIE_NAME);
+            if (xsrfToken) {
+              retryHeaders[CSRF_HEADER_NAME] = xsrfToken;
+            }
+          }
+
           const retriedRequest = req.clone({
+            withCredentials: true,
             context: req.context.set(IS_AUTH_RETRY, true),
-            setHeaders: {
-              Authorization: `Bearer ${refreshedToken}`,
-            },
+            setHeaders: retryHeaders,
           });
           return next(retriedRequest);
         }),

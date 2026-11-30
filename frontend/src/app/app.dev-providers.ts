@@ -1,6 +1,10 @@
 import { Provider } from '@angular/core';
+import { ACADEMIC_YEAR_DEMO_FALLBACK } from './core/services/academic-year-demo-fallback.token';
+import { AcademicYearDevFallbackService } from './core/services/academic-year-dev-fallback.service';
 import { ABSENCES_DEMO_FALLBACK } from './features/absences/data-access/absences-demo-fallback.token';
 import { AbsencesDevFallbackService } from './features/absences/data-access/absences-dev-fallback.service';
+import { DASHBOARD_DEMO_FALLBACK } from './features/dashboard/data-access/dashboard-demo-fallback.token';
+import { DashboardDevFallbackService } from './features/dashboard/data-access/dashboard-dev-fallback.service';
 import { DOCUMENTS_DEMO_FALLBACK } from './features/documents/data-access/documents-demo-fallback.token';
 import { DocumentsDevFallbackService } from './features/documents/data-access/documents-dev-fallback.service';
 import { FINANCES_DEMO_FALLBACK } from './features/finances/data-access/finances-demo-fallback.token';
@@ -27,6 +31,8 @@ import { StudentsDevFallbackService } from './features/students/data-access/stud
  * is running. Replaced by `app.dev-providers.prod.ts` during production builds.
  */
 export const devProviders: readonly Provider[] = [
+  { provide: ACADEMIC_YEAR_DEMO_FALLBACK, useExisting: AcademicYearDevFallbackService },
+  { provide: DASHBOARD_DEMO_FALLBACK, useExisting: DashboardDevFallbackService },
   { provide: STUDENTS_DEMO_FALLBACK, useExisting: StudentsDevFallbackService },
   { provide: FINANCES_DEMO_FALLBACK, useExisting: FinancesDevFallbackService },
   { provide: ABSENCES_DEMO_FALLBACK, useExisting: AbsencesDevFallbackService },

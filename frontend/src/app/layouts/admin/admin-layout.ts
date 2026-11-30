@@ -5,6 +5,7 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  OnInit,
   computed,
   inject,
   signal,
@@ -12,6 +13,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { catchError, of } from 'rxjs';
 import {
   LucideCalendar,
   LucideCalendarCheck,
@@ -33,7 +35,9 @@ import {
 } from '@lucide/angular';
 import { AuthService } from '../../core/auth/auth.service';
 import { ROUTE_ROLES } from '../../core/config/role-access.config';
+import { AcademicYearOption } from '../../core/models/academic-year.model';
 import { UserRole } from '../../core/models/user.model';
+import { AcademicYearService } from '../../core/services/academic-year.service';
 import { NetworkStatusService } from '../../core/services/network-status.service';
 import { ThemeService } from '../../core/services/theme.service';
 
@@ -57,8 +61,6 @@ export interface AdminNavItem {
   readonly badge?: string;
   readonly roles: readonly UserRole[];
 }
-
-export const ACADEMIC_YEARS: readonly string[] = ['2026–2027', '2025–2026'];
 
 export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
   {
@@ -164,10 +166,11 @@ const ROLE_LABELS: Readonly<Record<UserRole, string>> = {
   },
   templateUrl: './admin-layout.html',
 })
-export class AdminLayoutComponent {
+export class AdminLayoutComponent implements OnInit {
   protected readonly authService = inject(AuthService);
   protected readonly themeService = inject(ThemeService);
   protected readonly networkStatus = inject(NetworkStatusService);
+  protected readonly academicYearService = inject(AcademicYearService);
   private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
@@ -176,8 +179,12 @@ export class AdminLayoutComponent {
   private triggerElement: HTMLElement | null = null;
 
   protected readonly drawerOpen = signal(false);
-  protected readonly academicYears = ACADEMIC_YEARS;
-  protected readonly selectedAcademicYear = signal<string>(ACADEMIC_YEARS[0]);
+  protected readonly academicYears = this.academicYearService.years;
+  protected readonly selectedAcademicYearId = this.academicYearService.selectedYearId;
+  protected readonly selectedAcademicYear = this.academicYearService.selectedYear;
+  protected readonly academicYearsLoading = this.academicYearService.loading;
+  protected readonly hasMultipleAcademicYears = this.academicYearService.hasMultipleYears;
+  protected readonly isConsultingArchiveYear = this.academicYearService.isConsultingNonCurrentYear;
 
   /**
    * Filters navigation entries to match the active user's role so links never lead
@@ -216,10 +223,20 @@ export class AdminLayoutComponent {
     return role ? ROLE_LABELS[role] : 'Direction';
   });
 
+  ngOnInit(): void {
+    this.academicYearService
+      .loadYears()
+      .pipe(
+        catchError(() => of<readonly AcademicYearOption[]>([])),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe();
+  }
+
   protected onAcademicYearChange(event: Event): void {
     const target = event.target as HTMLSelectElement | null;
     if (target?.value) {
-      this.selectedAcademicYear.set(target.value);
+      this.academicYearService.selectYear(target.value);
     }
   }
 
@@ -264,6 +281,7 @@ export class AdminLayoutComponent {
   }
 
   protected logout(): void {
+    this.academicYearService.reset();
     this.authService
       .logout()
       .pipe(takeUntilDestroyed(this.destroyRef))

@@ -25,7 +25,7 @@
 
       <button
         type="button"
-        class="btn btn-outline btn-sm gap-1.5 rounded-lg"
+        class="btn btn-outline btn-sm min-h-11 gap-1.5 rounded-lg sm:min-h-8"
         [disabled]="exporting() || loading()"
         [attr.aria-busy]="exporting()"
         (click)="exportReport()"
@@ -36,7 +36,7 @@
 
       <button
         type="button"
-        class="btn btn-primary btn-sm gap-1.5 rounded-lg"
+        class="btn btn-primary btn-sm min-h-11 gap-1.5 rounded-lg sm:min-h-8"
         (click)="openNewStudentDrawer()"
       >
         <svg lucidePlus [strokeWidth]="1.75" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
@@ -210,7 +210,7 @@
           </div>
           <button
             type="button"
-            class="btn btn-outline btn-sm rounded-lg"
+            class="btn btn-outline btn-sm min-h-11 rounded-lg sm:min-h-8"
             [disabled]="sendingReminders() || data.kpis.overdueFamiliesCount === 0"
             (click)="openReminderDialog()"
           >
@@ -269,7 +269,21 @@
         </div>
       </div>
 
-      @if (filteredPayments().length === 0) {
+      @if (data.recentPayments.length === 0) {
+        <div class="p-4 sm:p-6">
+          <app-empty-state
+            variant="empty"
+            icon="wallet"
+            title="Consultez le journal détaillé des encaissements"
+            [description]="
+              data.totalTransactionsCount > 0
+                ? data.totalTransactionsCount +
+                  ' encaissement(s) consolidé(s) sur la période. Ouvrez le module Finances pour consulter chaque reçu.'
+                : 'Aucun encaissement enregistré pour le moment sur cette période.'
+            "
+          />
+        </div>
+      } @else if (filteredPayments().length === 0) {
         <!-- État 3 : Vide après filtre -->
         <div class="p-4 sm:p-6">
           <app-empty-state

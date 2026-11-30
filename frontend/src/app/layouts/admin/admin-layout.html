@@ -133,28 +133,68 @@
         </button>
       </div>
 
-      <!-- Academic year selector -->
+      <!-- Dynamic academic year selector -->
       <div class="px-3 pb-3">
-        <div class="flex items-center justify-between gap-2 rounded-xl border border-neutral-content/15 bg-neutral-content/5 px-3 py-2">
+        <div
+          class="flex items-center justify-between gap-2 rounded-xl border border-neutral-content/15 bg-neutral-content/5 px-3 py-2"
+        >
           <label
             for="admin-academic-year"
-            class="flex items-center gap-2 text-xs font-medium text-neutral-content/80"
+            class="flex shrink-0 items-center gap-2 text-xs font-medium text-neutral-content/80"
           >
             <svg lucideCalendar [strokeWidth]="1.75" class="h-3.5 w-3.5 shrink-0 text-neutral-content/70" aria-hidden="true"></svg>
             <span>Année</span>
           </label>
-          <select
-            id="admin-academic-year"
-            aria-label="Année scolaire"
-            class="rounded-lg bg-neutral px-2 py-0.5 text-xs font-semibold tabular-nums text-neutral-content focus:outline-none"
-            [value]="selectedAcademicYear()"
-            (change)="onAcademicYearChange($event)"
-          >
-            @for (year of academicYears; track year) {
-              <option [value]="year">{{ year }}</option>
-            }
-          </select>
+          @if (academicYearsLoading()) {
+            <span
+              class="h-4 w-20 animate-pulse rounded bg-neutral-content/15"
+              aria-label="Chargement des années scolaires"
+              data-testid="academic-year-loading"
+            ></span>
+          } @else if (hasMultipleAcademicYears()) {
+            <select
+              id="admin-academic-year"
+              aria-label="Année scolaire"
+              class="max-w-32 truncate rounded-lg bg-neutral px-2 py-0.5 text-xs font-semibold tabular-nums text-neutral-content focus:outline-none"
+              [title]="selectedAcademicYear()?.label ?? 'Année scolaire'"
+              [value]="selectedAcademicYearId() ?? ''"
+              (change)="onAcademicYearChange($event)"
+            >
+              @for (year of academicYears(); track year.id) {
+                <option
+                  [value]="year.id"
+                  [selected]="year.id === selectedAcademicYearId()"
+                >
+                  {{ year.displayLabel }}
+                </option>
+              }
+            </select>
+          } @else if (selectedAcademicYear(); as activeYear) {
+            <span
+              id="admin-academic-year"
+              data-testid="active-academic-year"
+              class="truncate text-xs font-semibold tabular-nums text-neutral-content"
+              [title]="activeYear.label"
+            >
+              {{ activeYear.displayLabel }}
+            </span>
+          } @else {
+            <span
+              data-testid="empty-academic-year"
+              class="text-xs text-neutral-content/60"
+            >
+              Non définie
+            </span>
+          }
         </div>
+        @if (isConsultingArchiveYear()) {
+          <p
+            class="mt-1 px-1 text-[11px] text-warning"
+            data-testid="academic-year-consultation-notice"
+          >
+            Consultation hors année active
+          </p>
+        }
       </div>
 
       <!-- Grouped role-filtered navigation -->

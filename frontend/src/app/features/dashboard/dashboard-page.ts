@@ -4,6 +4,7 @@ import {
   DestroyRef,
   OnInit,
   computed,
+  effect,
   inject,
   signal,
 } from '@angular/core';
@@ -26,6 +27,7 @@ import {
 } from '@lucide/angular';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import { ProblemDetail, parseProblemDetail } from '../../core/models/problem-detail.model';
+import { AcademicYearService } from '../../core/services/academic-year.service';
 import { NetworkStatusService } from '../../core/services/network-status.service';
 import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/confirm-dialog';
 import { DrawerComponent } from '../../shared/components/drawer/drawer';
@@ -39,7 +41,7 @@ import { ToastService } from '../../shared/components/toast/toast.service';
 import { DakarDatePipe } from '../../shared/pipes/dakar-date.pipe';
 import { FcfaPipe } from '../../shared/pipes/fcfa.pipe';
 import { CollectionChartComponent } from './components/collection-chart';
-import { DASHBOARD_API } from './data-access/dashboard-mock.api';
+import { DashboardApiService } from './data-access/dashboard-api.service';
 import {
   DashboardPaymentMethod,
   DashboardPaymentRecord,
@@ -135,7 +137,8 @@ function isDashboardPeriod(value: string | null): value is DashboardPeriod {
   templateUrl: './dashboard-page.html',
 })
 export class DashboardPageComponent implements OnInit {
-  private readonly dashboardApi = inject(DASHBOARD_API);
+  private readonly dashboardApi = inject(DashboardApiService);
+  private readonly academicYearService = inject(AcademicYearService);
   private readonly toastService = inject(ToastService);
   private readonly formBuilder = inject(FormBuilder);
   private readonly destroyRef = inject(DestroyRef);
@@ -143,7 +146,12 @@ export class DashboardPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   protected readonly networkStatus = inject(NetworkStatusService);
 
-  private readonly loadTrigger$ = new Subject<DashboardPeriod>();
+  private readonly loadTrigger$ = new Subject<{
+    readonly period: DashboardPeriod;
+    readonly academicYearId: string | null;
+  }>();
+  private initialized = false;
+  private lastLoadedYearId: string | null = null;
 
   protected readonly periodOptions = PERIOD_OPTIONS;
   protected readonly paymentFilterOptions = PAYMENT_FILTER_OPTIONS;
@@ -185,6 +193,7 @@ export class DashboardPageComponent implements OnInit {
     }
     return (
       data.kpis.enrolledStudents === 0 &&
+      data.kpis.collectedFcfa === 0 &&
       data.monthlyEvolution.length === 0 &&
       data.recentPayments.length === 0
     );
@@ -234,10 +243,10 @@ export class DashboardPageComponent implements OnInit {
   constructor() {
     this.loadTrigger$
       .pipe(
-        switchMap((period) => {
+        switchMap(({ period, academicYearId }) => {
           this.loading.set(true);
           this.errorProblem.set(null);
-          return this.dashboardApi.getSnapshot(period).pipe(
+          return this.dashboardApi.getSnapshot(period, academicYearId).pipe(
             catchError((error: unknown) => {
               this.errorProblem.set(parseProblemDetail(error));
               this.loading.set(false);
@@ -253,13 +262,30 @@ export class DashboardPageComponent implements OnInit {
           this.loading.set(false);
         }
       });
+
+    effect(() => {
+      const yearId = this.academicYearService.selectedYearId();
+      if (!this.initialized || yearId === this.lastLoadedYearId) {
+        return;
+      }
+      this.lastLoadedYearId = yearId;
+      this.loadTrigger$.next({
+        period: this.selectedPeriod(),
+        academicYearId: yearId,
+      });
+    });
   }
 
   ngOnInit(): void {
     const queryPeriod = this.route.snapshot.queryParamMap.get('period');
     const initialPeriod: DashboardPeriod = isDashboardPeriod(queryPeriod) ? queryPeriod : 'month';
     this.selectedPeriod.set(initialPeriod);
-    this.loadTrigger$.next(initialPeriod);
+    this.initialized = true;
+    this.lastLoadedYearId = this.academicYearService.selectedYearId();
+    this.loadTrigger$.next({
+      period: initialPeriod,
+      academicYearId: this.lastLoadedYearId,
+    });
   }
 
   protected selectPeriod(period: DashboardPeriod): void {
@@ -273,11 +299,17 @@ export class DashboardPageComponent implements OnInit {
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });
-    this.loadTrigger$.next(period);
+    this.loadTrigger$.next({
+      period,
+      academicYearId: this.academicYearService.selectedYearId(),
+    });
   }
 
   protected reload(): void {
-    this.loadTrigger$.next(this.selectedPeriod());
+    this.loadTrigger$.next({
+      period: this.selectedPeriod(),
+      academicYearId: this.academicYearService.selectedYearId(),
+    });
   }
 
   protected selectPaymentFilter(filter: PaymentMethodFilter): void {

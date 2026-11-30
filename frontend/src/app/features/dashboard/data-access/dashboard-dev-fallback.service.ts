@@ -1,15 +1,16 @@
-import { Injectable, InjectionToken, inject } from '@angular/core';
-import { Observable, of, switchMap, throwError, timer } from 'rxjs';
-import { MOCK_API_OPTIONS, MockApiOptions, MockScenario } from '../../../core/api/mock-api.util';
-import { ProblemDetailError } from '../../../core/models/problem-detail.model';
+import { Injectable, inject } from '@angular/core';
+import { Observable, of } from 'rxjs';
+import { AuthService } from '../../../core/auth/auth.service';
 import {
-  DashboardApi,
   DashboardPaymentRecord,
   DashboardPeriod,
   DashboardSnapshot,
   MonthlyCollectionPoint,
   PriorityAlert,
 } from '../models/dashboard.model';
+import { DashboardDemoFallback } from './dashboard-demo-fallback.token';
+
+const DEV_DEMO_TOKEN = 'demo-memory-token';
 
 const MONTHLY_EVOLUTION: readonly MonthlyCollectionPoint[] = [
   { monthKey: '2026-06', monthLabel: 'Juin', targetFcfa: 4600000, collectedFcfa: 4900000 },
@@ -40,7 +41,7 @@ const PRIORITY_ALERTS: readonly PriorityAlert[] = [
     title: '2 classes sans appel saisi',
     subtitle: '3ème B et Terminale S2 en attente de validation',
     tone: 'info',
-    route: '/attendance',
+    route: '/absences',
     actionLabel: 'Voir',
   },
   {
@@ -54,7 +55,8 @@ const PRIORITY_ALERTS: readonly PriorityAlert[] = [
 ];
 
 /**
- * Purely fictional payments dataset for frontend development and unit tests.
+ * Purely fictional payments dataset for local development mode only (`/dev-login` without backend).
+ * Never bundled in production builds (excluded via `app.dev-providers.prod.ts` file replacement).
  */
 const FICTIONAL_PAYMENTS: readonly DashboardPaymentRecord[] = [
   {
@@ -194,77 +196,18 @@ const SNAPSHOTS_BY_PERIOD: Readonly<Record<DashboardPeriod, DashboardSnapshot>> 
   },
 };
 
-function createEmptySnapshot(period: DashboardPeriod): DashboardSnapshot {
-  return {
-    period,
-    generatedAtUtc: '2026-11-25T11:30:00Z',
-    kpis: {
-      enrolledStudents: 0,
-      enrolledDeltaLabel: '0 inscrit',
-      enrolledComparisonLabel: 'nouvel établissement',
-      collectedFcfa: 0,
-      collectedTrendLabel: '0 %',
-      collectedComparisonLabel: 'aucun encaissement',
-      overdueFcfa: 0,
-      overdueFamiliesCount: 0,
-      overdueSubLabel: 'aucun impayé',
-      attendanceRatePercent: 0,
-      attendanceTrendLabel: '—',
-      absencesTodayCount: 0,
-    },
-    monthlyEvolution: [],
-    evolutionNote: '',
-    totalCumulativeFcfa: 0,
-    priorityAlerts: [],
-    recentPayments: [],
-    totalTransactionsCount: 0,
-  };
-}
-
 @Injectable({ providedIn: 'root' })
-export class DashboardMockApi implements DashboardApi {
-  private readonly defaultOptions = inject(MOCK_API_OPTIONS);
-  private options: MockApiOptions = { ...this.defaultOptions };
+export class DashboardDevFallbackService implements DashboardDemoFallback {
+  private readonly authService = inject(AuthService);
 
-  configureMock(partial: Partial<MockApiOptions>): void {
-    this.options = { ...this.options, ...partial };
+  isDemoSessionActive(): boolean {
+    return this.authService.token() === DEV_DEMO_TOKEN;
   }
 
-  setScenario(scenario: MockScenario): void {
-    this.options = { ...this.options, scenario };
-  }
-
-  getSnapshot(period: DashboardPeriod): Observable<DashboardSnapshot> {
-    const trigger$ = this.options.delayMs > 0 ? timer(this.options.delayMs) : of(0);
-
-    return trigger$.pipe(
-      switchMap(() => {
-        if (this.options.scenario === 'error') {
-          return throwError(
-            () =>
-              new ProblemDetailError({
-                type: 'urn:ecole:problem:dashboard-unavailable',
-                title: 'Tableau de bord indisponible',
-                status: 503,
-                detail:
-                  'Impossible de récupérer les indicateurs de pilotage pour le moment. Veuillez réessayer.',
-                instance: `/api/v1/dashboard?period=${period}`,
-                requestId: 'req-dash-mock-503',
-              })
-          );
-        }
-
-        if (this.options.scenario === 'empty') {
-          return of(createEmptySnapshot(period));
-        }
-
-        return of(SNAPSHOTS_BY_PERIOD[period]);
-      })
-    );
+  getSnapshot(
+    period: DashboardPeriod,
+    _academicYearId?: string | null
+  ): Observable<DashboardSnapshot> {
+    return of(SNAPSHOTS_BY_PERIOD[period]);
   }
 }
-
-export const DASHBOARD_API = new InjectionToken<DashboardApi>('DASHBOARD_API', {
-  providedIn: 'root',
-  factory: () => inject(DashboardMockApi),
-});

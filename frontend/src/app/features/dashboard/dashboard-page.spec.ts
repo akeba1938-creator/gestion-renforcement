@@ -2,11 +2,13 @@ import { ChangeDetectionStrategy, reflectComponentType } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Observable, Subject, of, throwError } from 'rxjs';
-import { MOCK_API_OPTIONS } from '../../core/api/mock-api.util';
+import { vi } from 'vitest';
 import { ProblemDetailError } from '../../core/models/problem-detail.model';
+import { AcademicYearService } from '../../core/services/academic-year.service';
 import { ToastService } from '../../shared/components/toast/toast.service';
 import { DashboardPageComponent } from './dashboard-page';
-import { DASHBOARD_API, DashboardMockApi } from './data-access/dashboard-mock.api';
+import { DashboardApiService } from './data-access/dashboard-api.service';
+import { DashboardDevFallbackService } from './data-access/dashboard-dev-fallback.service';
 import { DashboardApi, DashboardPeriod, DashboardSnapshot } from './models/dashboard.model';
 
 describe('DashboardPageComponent', () => {
@@ -15,14 +17,19 @@ describe('DashboardPageComponent', () => {
       imports: [DashboardPageComponent],
       providers: [
         provideRouter([]),
-        { provide: MOCK_API_OPTIONS, useValue: { delayMs: 0, scenario: 'default' } },
-        ...(apiOverride ? [{ provide: DASHBOARD_API, useValue: apiOverride }] : []),
+        apiOverride
+          ? { provide: DashboardApiService, useValue: apiOverride }
+          : {
+              provide: DashboardApiService,
+              useExisting: DashboardDevFallbackService,
+            },
       ],
     }).compileComponents();
   }
 
   afterEach(() => {
     TestBed.inject(ToastService).clear();
+    TestBed.inject(AcademicYearService).reset();
   });
 
   it('uses ChangeDetectionStrategy.OnPush', () => {
@@ -59,7 +66,6 @@ describe('DashboardPageComponent', () => {
       expect(valueEl?.classList.contains('tabular-nums')).toBe(true);
     }
 
-    // Polished payments table: discrete headers, whitespace-nowrap on Classe, soft status badges
     const paymentsSection = el.querySelector('section[aria-labelledby="recent-payments-title"]');
     const tableHeaderRow = paymentsSection?.querySelector('table thead tr');
     expect(tableHeaderRow?.classList.contains('uppercase')).toBe(true);
@@ -68,7 +74,6 @@ describe('DashboardPageComponent', () => {
     const firstRowClassCell = paymentsSection?.querySelector('table tbody tr td:nth-child(2)');
     expect(firstRowClassCell?.classList.contains('whitespace-nowrap')).toBe(true);
 
-    // Action column is right-aligned with compact harmonized buttons and zero wrapping
     const actionCells = Array.from(
       paymentsSection?.querySelectorAll<HTMLTableCellElement>('table tbody tr td:last-child') ?? []
     );
@@ -81,7 +86,6 @@ describe('DashboardPageComponent', () => {
       expect(btn?.classList.contains('h-7')).toBe(true);
     }
 
-    // All rendered Lucide icons use consistent stroke-width 1.75 and shrink-0
     const lucideIcons = Array.from(el.querySelectorAll<SVGSVGElement>('svg.lucide'));
     expect(lucideIcons.length).toBeGreaterThan(0);
     for (const icon of lucideIcons) {
@@ -93,7 +97,6 @@ describe('DashboardPageComponent', () => {
     expect(el.querySelector('.badge-warning')).toBeNull();
     expect(el.querySelector('.badge-error')).toBeNull();
 
-    // Strictly 1 btn-primary on the screen (+ Nouvel élève); reminder button is btn-outline
     const primaryButtons = el.querySelectorAll('.btn-primary');
     expect(primaryButtons.length).toBe(1);
     expect(primaryButtons[0]?.textContent).toContain('Nouvel élève');
@@ -104,7 +107,6 @@ describe('DashboardPageComponent', () => {
     expect(reminderBtn?.classList.contains('btn-outline')).toBe(true);
     expect(reminderBtn?.classList.contains('btn-primary')).toBe(false);
 
-    // SVG collection chart rendered with accessible role="img"
     const chartSvg = el.querySelector('app-collection-chart svg[role="img"]');
     expect(chartSvg).not.toBeNull();
     expect(el.textContent).toContain('Évolution des encaissements (FCFA)');
@@ -185,7 +187,7 @@ describe('DashboardPageComponent', () => {
               })
           );
         }
-        return TestBed.inject(DashboardMockApi).getSnapshot(period);
+        return TestBed.inject(DashboardDevFallbackService).getSnapshot(period);
       },
     };
 
@@ -252,6 +254,50 @@ describe('DashboardPageComponent', () => {
     expect(el.querySelector('app-empty-state')).not.toBeNull();
     expect(el.textContent).toContain('Aucune donnée enregistrée pour cette période');
     expect(el.textContent).toContain('Inscrire un élève');
+  });
+
+  it('renders consolidated executive snapshot without recent payment rows while keeping strictly 1 btn-primary', async () => {
+    const getSnapshotSpy = vi.fn(
+      (period: DashboardPeriod, _academicYearId?: string | null) =>
+        of<DashboardSnapshot>({
+          period,
+          generatedAtUtc: '2026-11-30T10:00:00Z',
+          kpis: {
+            enrolledStudents: 512,
+            enrolledDeltaLabel: '16 classes',
+            enrolledComparisonLabel: 'Année 2026–2027',
+            collectedFcfa: 6850000,
+            collectedTrendLabel: '85,7 %',
+            collectedComparisonLabel: 'cumul net du mois',
+            overdueFcfa: 940000,
+            overdueFamiliesCount: 14,
+            overdueSubLabel: 'échéances échues',
+            attendanceRatePercent: 95.0,
+            attendanceTrendLabel: '96 appels',
+            absencesTodayCount: 120,
+          },
+          monthlyEvolution: [
+            { monthKey: 'cls-1', monthLabel: 'TS2', targetFcfa: 4000000, collectedFcfa: 3600000, isPeak: true },
+          ],
+          evolutionNote: 'Taux de recouvrement : 85,7 %',
+          totalCumulativeFcfa: 9850000,
+          priorityAlerts: [],
+          recentPayments: [],
+          totalTransactionsCount: 138,
+        })
+    );
+
+    await configureDefault({ getSnapshot: getSnapshotSpy });
+    const fixture = TestBed.createComponent(DashboardPageComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(getSnapshotSpy).toHaveBeenCalledWith('month', null);
+    expect(el.querySelectorAll('app-stat-card').length).toBe(4);
+    expect(el.textContent).toContain('138 encaissement(s) consolidé(s)');
+    expect(el.querySelectorAll('.btn-primary').length).toBe(1);
   });
 
   it('shows filtered empty state and resets payment filter cleanly', async () => {
@@ -339,7 +385,6 @@ describe('DashboardPageComponent', () => {
 
     expect(el.querySelector('app-drawer [role="dialog"]')).not.toBeNull();
 
-    // Fill invalid phone and submit -> preserves input and shows French validation message
     const firstNameInput = el.querySelector<HTMLInputElement>('#quick-student-firstname');
     const lastNameInput = el.querySelector<HTMLInputElement>('#quick-student-lastname');
     const phoneInput = el.querySelector<HTMLInputElement>('#quick-student-phone');
@@ -359,7 +404,6 @@ describe('DashboardPageComponent', () => {
       expect(firstNameInput.value).toBe('Mariama');
       expect(el.textContent).toContain('Format attendu : +221');
 
-      // Now enter valid E.164 phone and submit
       phoneInput.value = '+221000000099';
       phoneInput.dispatchEvent(new Event('input'));
       form.dispatchEvent(new Event('submit'));
