@@ -697,6 +697,42 @@ class AuthIntegrationTest {
                                 .andExpect(status().isLocked());
         }
 
+        @Test
+        void shouldAcceptSameOriginBehindProxyAndRejectUnauthorizedCrossOriginRequests() throws Exception {
+                School school = createSchool("CORS-PROXY");
+                User secretary = createUser(school, "cors-sec@ecole.sn", "Mariama", "Diouf", RoleCode.SECRETARY);
+
+                // 1. Requête same-origin derrière un reverse proxy (Host préservé = localhost:4200,
+                //    Origin = http://localhost:4200) -> acceptée (pas de faux positif CORS)
+                mockMvc.perform(get("/api/v1/auth/csrf")
+                                .header(HttpHeaders.HOST, "localhost:4200")
+                                .header(HttpHeaders.ORIGIN, "http://localhost:4200"))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.token").isNotEmpty());
+
+                mockMvc.perform(post("/api/v1/auth/login")
+                                .header(HttpHeaders.HOST, "localhost:4200")
+                                .header(HttpHeaders.ORIGIN, "http://localhost:4200")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json(Map.of(
+                                                "schoolCode", school.getCode(),
+                                                "email", secretary.getEmail(),
+                                                "password", STRONG_PASSWORD))))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.status").value("AUTHENTICATED"));
+
+                // 2. Origine tierce non autorisée (Origin != Host, absente d'allowedOrigins) -> 403
+                mockMvc.perform(post("/api/v1/auth/login")
+                                .header(HttpHeaders.HOST, "localhost:8080")
+                                .header(HttpHeaders.ORIGIN, "https://evil.example")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json(Map.of(
+                                                "schoolCode", school.getCode(),
+                                                "email", secretary.getEmail(),
+                                                "password", STRONG_PASSWORD))))
+                                .andExpect(status().isForbidden());
+        }
+
         private School createSchool(String prefix) {
                 return createSchoolWithUserLimit(prefix, 20);
         }

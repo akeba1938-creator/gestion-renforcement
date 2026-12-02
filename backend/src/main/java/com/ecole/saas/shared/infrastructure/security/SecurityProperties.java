@@ -91,12 +91,17 @@ public record SecurityProperties(
             if (allowedOrigins == null || allowedOrigins.isEmpty()) {
                 return List.of();
             }
-            return allowedOrigins.stream()
+            List<String> normalized = allowedOrigins.stream()
                     .filter(Objects::nonNull)
                     .map(String::trim)
                     .filter(origin -> !origin.isBlank())
                     .distinct()
                     .toList();
+            if (normalized.contains("*")) {
+                throw new IllegalStateException(
+                        "L'origine CORS générique '*' est interdite lorsque les cookies/identifiants sont autorisés.");
+            }
+            return normalized;
         }
     }
 }

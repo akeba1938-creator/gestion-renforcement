@@ -69,6 +69,15 @@ class SecurityPropertiesAndTenantFilterTest {
         assertThat(valid.decodedMfaEncryptionKeyBytes()).hasSize(32);
         assertThat(valid.toString()).doesNotContain(validSecret);
         assertThat(valid.cors().normalizedAllowedOrigins()).containsExactly("https://app.ecole.sn");
+
+        SecurityProperties wildcardCors = new SecurityProperties(
+                new SecurityProperties.Jwt(validSecret, "ecole-saas"),
+                new SecurityProperties.Mfa(validSecret),
+                null,
+                null,
+                new SecurityProperties.Cors(List.of("*")));
+        assertThatThrownBy(() -> wildcardCors.cors().normalizedAllowedOrigins())
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
